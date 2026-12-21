@@ -59,11 +59,16 @@ set(CMAKE_INSTALL_RPATH
 
 file(GLOB_RECURSE STATE_MACHINE_SRC "state_machine/*.c*")
 
+# 接口、状态机和策略推理的实现：头文件只保留声明，rclcpp / json.hpp / onnxruntime
+# 只在各自对应的 .cpp 里包含，这样各文件可以并行编译
+file(GLOB_RECURSE APP_SRC "src/*.cpp")
+
 # 策略 kp / kd 默认值放在独立的翻译单元里：调参时只需重编这一个文件再重新链接
 add_executable(rl_deploy
   main.cpp
   run_policy/s10_policy_gains.cpp
   ${STATE_MACHINE_SRC}
+  ${APP_SRC}
 )
 
 add_library(onnxruntime SHARED IMPORTED)

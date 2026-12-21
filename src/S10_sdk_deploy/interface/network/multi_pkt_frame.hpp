@@ -20,6 +20,8 @@
 
 #include "common_types.h"
 
+using namespace types;
+
 class MultiPktFrame {
 public:
     struct FrameBuffer {

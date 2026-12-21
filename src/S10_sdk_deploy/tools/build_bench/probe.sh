@@ -33,9 +33,11 @@ ORT="$S10/third_party/onnxruntime/$PLATFORM"
 [ -f "$ORT/include/onnxruntime_cxx_api.h" ] || { echo "probe.sh: $ORT/include/onnxruntime_cxx_api.h not found" >&2; exit 1; }
 
 # The original SDK keeps kp / kd inside the policy runner header; the optimized
-# SDK links s10_policy_gains.cpp as well.
+# SDK links s10_policy_gains.cpp as well, and the policy runner itself has its
+# definitions in src/ once the header-only application was split up.
 sources=("$BENCH_DIR/gains_probe.cpp")
 [ -f "$S10/run_policy/s10_policy_gains.cpp" ] && sources+=("$S10/run_policy/s10_policy_gains.cpp")
+[ -f "$S10/src/s10_policy_runner.cpp" ] && sources+=("$S10/src/s10_policy_runner.cpp")
 
 exe="$OUT/gains_probe"
 c++ -std=c++17 -O2 -DNDEBUG \

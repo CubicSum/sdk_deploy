@@ -9,7 +9,6 @@
 #endif
 
 using namespace types;
-MotionStateFeedback StateBase::msfb_ = MotionStateFeedback();
 
 int main(){
     std::cout << "State Machine Start Running" << std::endl;

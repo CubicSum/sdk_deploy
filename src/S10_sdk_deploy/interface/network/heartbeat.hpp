@@ -9,10 +9,15 @@
  *
  */
 #pragma once
+#include "common_types.h"
 #include <chrono>
 #include <list>
 #include <mutex>
 #include <thread>
+#include <iostream>
+#include <memory>
+
+using namespace types;
 
 class Heartbeat {
 public:
