@@ -27,6 +27,8 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(drdds REQUIRED)
+# 状态机、输入接口和策略推理由 s10_control_core 编译，它与 drdds 同时构建
+find_package(s10_control_core REQUIRED)
 
 set(THIRD_PARTY ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 
@@ -57,18 +59,16 @@ set(CMAKE_INSTALL_RPATH
   ../lib/onnxruntime/
 )
 
-file(GLOB_RECURSE STATE_MACHINE_SRC "state_machine/*.c*")
-
-# 接口、状态机和策略推理的实现：头文件只保留声明，rclcpp / json.hpp / onnxruntime
-# 只在各自对应的 .cpp 里包含，这样各文件可以并行编译
-file(GLOB_RECURSE APP_SRC "src/*.cpp")
-
-# 策略 kp / kd 默认值放在独立的翻译单元里：调参时只需重编这一个文件再重新链接
+# 这里只编译依赖 drdds 消息的部分：DDS 接口和装配状态机的入口。
+# 头文件只保留声明，rclcpp 只在上面这几个 .cpp 里包含，各文件可以并行编译
 add_executable(rl_deploy
   main.cpp
+  src/qw_state_machine.cpp
+  src/dds_interface.cpp
+  src/s10_interface.cpp
+  src/dds_command_interface.cpp
+  # 策略 kp / kd 默认值放在独立的翻译单元里：调参时只需重编这一个文件再重新链接
   run_policy/s10_policy_gains.cpp
-  ${STATE_MACHINE_SRC}
-  ${APP_SRC}
 )
 
 add_library(onnxruntime SHARED IMPORTED)
@@ -78,6 +78,7 @@ ament_target_dependencies(rl_deploy
   rclcpp
   std_msgs
   drdds
+  s10_control_core
 )
 if(BUILD_PLATFORM STREQUAL "arm")
   target_link_libraries(rl_deploy

@@ -38,6 +38,7 @@ For the M20S SDK deployment process, please refer to the [M20S SDK Deployment Gu
 ### 1.4. S10
 
 - `src/S10_sdk_deploy`: The source code for the S10 SDK deploy.  
+- `src/s10_control_core`: Builds the part of the S10 SDK that does not depend on `drdds`, so that it compiles alongside `drdds`.
 
 For the S10 SDK deployment process, please refer to the [S10 SDK Deployment Guide](src/S10_sdk_deploy/README.md).
 
@@ -79,6 +80,7 @@ M20S SDK部署流程请查看[M20S SDK部署说明](src/M20S_sdk_deploy/README.m
 ### 3.4. S10
 
 - `src/S10_sdk_deploy`：S10 SDK部署的源代码。
+- `src/s10_control_core`：编译 S10 SDK 中不依赖 drdds 的部分，使其与 drdds 同时构建。
 
 S10 SDK部署流程请查看[S10 SDK部署说明](src/S10_sdk_deploy/README.md)。
 

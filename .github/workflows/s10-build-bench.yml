@@ -16,6 +16,7 @@ on:
       - "bounty2/**"
     paths:
       - "src/S10_sdk_deploy/**"
+      - "src/s10_control_core/**"
       - "src/drdds/**"
       - ".github/workflows/s10-build-bench.yml"
 
@@ -40,6 +41,7 @@ jobs:
           path: cand
           sparse-checkout: |
             src/drdds
+            src/s10_control_core
             src/S10_sdk_deploy
           sparse-checkout-cone-mode: true
 

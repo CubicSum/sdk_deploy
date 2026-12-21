@@ -182,9 +182,13 @@ for round in $(seq 1 "$ROUNDS"); do
     ws="$OUT/ws_${TAG}_r${round}"
     rm -rf "$ws"
     mkdir -p "$ws/src"
-    cp -a "$SRC/drdds" "$SRC/S10_sdk_deploy" "$ws/src/"
-    rm -rf "$ws/src/drdds/build" "$ws/src/drdds/install" "$ws/src/drdds/log" \
-           "$ws/src/S10_sdk_deploy/build" "$ws/src/S10_sdk_deploy/install" "$ws/src/S10_sdk_deploy/log"
+    # every package of the tree (drdds, s10_sdk_deploy and, in the optimized
+    # tree, s10_control_core), without any build products
+    for pkg in "$SRC"/*/; do
+        name=$(basename "$pkg")
+        cp -a "$pkg" "$ws/src/"
+        rm -rf "$ws/src/$name/build" "$ws/src/$name/install" "$ws/src/$name/log"
+    done
 
     echo "==> [$TAG] round $round/$ROUNDS: full build"
     full_total=$(cd "$ws" && build_once "r${round}_full")
