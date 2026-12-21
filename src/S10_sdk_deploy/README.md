@@ -125,3 +125,8 @@ The real-robot deployment supports gamepad control. The gamepad is currently sel
 | Button `D` | Enter the joint-damping state. |
 | Left joystick | Send forward and lateral velocity commands. |
 | Right joystick | Send rotational velocity commands. |
+
+### 4.5 Tuning the Policy PD Gains
+
+The `kp` and `kd` applied to the RL policy are set in
+[`run_policy/s10_policy_gains.cpp`](run_policy/s10_policy_gains.cpp): one line per gain, `(hipx, hipy, knee, wheel)` for a leg, shared by the four legs. Edit the values and rebuild as in Section 4.2. Only that file is compiled again before `rl_deploy` is relinked, and the gains in effect are printed when the policy starts.

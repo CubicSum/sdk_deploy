@@ -13,6 +13,7 @@
 #define PI 3.14159265358979323846
 
 #include "policy_runner_base.hpp"
+#include "s10_policy_gains.h"
 #include <ctime>
 #include <cmath>
 #include <utility>
@@ -112,8 +113,11 @@ public:
 
         // 加载模型
         session_ = Ort::Session(env_, policy_path_.c_str(), session_options_);
-        kp_ = Vec4f(80, 80, 80, 0.).replicate(4, 1);
-        kd_ = Vec4f(2, 2, 2, 0.8).replicate(4, 1);
+        // Default PD gains. The values live in s10_policy_gains.cpp so that
+        // tuning kp / kd only recompiles that file.
+        const s10_policy_gains::Gains default_gains = s10_policy_gains::Default();
+        kp_ = Eigen::Map<const VecXf>(default_gains.kp.data(), s10_policy_gains::kNumJoints);
+        kd_ = Eigen::Map<const VecXf>(default_gains.kd.data(), s10_policy_gains::kNumJoints);
         
         robot2policy_idx = generate_permutation(robot_order, policy_order);
         policy2robot_idx = generate_permutation(policy_order, robot_order);
@@ -162,7 +166,11 @@ public:
         return perm;
     }
 
-    void DisplayPolicyInfo(){}
+    void DisplayPolicyInfo(){
+        std::cout << "[S10PolicyRunner] policy gains in effect:" << std::endl;
+        std::cout << "  kp = " << kp_.transpose() << std::endl;
+        std::cout << "  kd = " << kd_.transpose() << std::endl;
+    }
 
     void OnEnter() {
         run_cnt_ = 0;

@@ -59,7 +59,12 @@ set(CMAKE_INSTALL_RPATH
 
 file(GLOB_RECURSE STATE_MACHINE_SRC "state_machine/*.c*")
 
-add_executable(rl_deploy main.cpp ${STATE_MACHINE_SRC})
+# 策略 kp / kd 默认值放在独立的翻译单元里：调参时只需重编这一个文件再重新链接
+add_executable(rl_deploy
+  main.cpp
+  run_policy/s10_policy_gains.cpp
+  ${STATE_MACHINE_SRC}
+)
 
 add_library(onnxruntime SHARED IMPORTED)
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${THIRD_PARTY}/onnxruntime//${BUILD_PLATFORM}/lib/libonnxruntime.so")
