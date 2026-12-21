@@ -1,0 +1,80 @@
+name: S10 build bench (arm64 / ROS 2 Jazzy)
+
+# Compiles the baseline SDK and this branch on an arm64 Ubuntu 24.04 runner,
+# which uses the same toolchain family as the S10 onboard computer
+# (Ubuntu 24.04, ROS 2 Jazzy, GCC 13, Python 3.12), and compares
+#   A  full build from a clean build directory
+#   B  rebuild after changing only kp / kd
+# See src/S10_sdk_deploy/tools/build_bench/README.md. Timings from this runner
+# are not S10 timings; they only show whether the ratio holds on arm64 + Jazzy.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "perf/**"
+      - "bounty2/**"
+    paths:
+      - "src/S10_sdk_deploy/**"
+      - "src/drdds/**"
+      - ".github/workflows/s10-build-bench.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      BASE_REF: aebe93a7db39ecfec01af40ba269b8456b733d94
+      ROUNDS: "3"
+    steps:
+      - name: Check out the candidate (this branch)
+        uses: actions/checkout@v4
+        with:
+          path: cand
+          sparse-checkout: |
+            src/drdds
+            src/S10_sdk_deploy
+          sparse-checkout-cone-mode: true
+
+      - name: Check out the baseline (upstream ${{ env.BASE_REF }})
+        uses: actions/checkout@v4
+        with:
+          repository: DeepRoboticsLab/sdk_deploy
+          ref: ${{ env.BASE_REF }}
+          path: base
+          sparse-checkout: |
+            src/drdds
+            src/S10_sdk_deploy
+          sparse-checkout-cone-mode: true
+
+      - name: Benchmark baseline and candidate
+        run: |
+          docker run --rm -v "$PWD:/ws" -w /ws \
+            -e BASE_SRC=/ws/base/src \
+            -e CAND_SRC=/ws/cand/src \
+            -e OUT=/ws/bench-out \
+            -e ROUNDS="$ROUNDS" \
+            ros:jazzy-ros-base \
+            bash /ws/cand/src/S10_sdk_deploy/tools/build_bench/ci_run.sh
+
+      - name: Show the summary on the run page
+        if: always()
+        run: cat bench-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload results and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s10-build-bench
+          path: |
+            bench-out/summary.md
+            bench-out/results.tsv
+            bench-out/logs/
+          if-no-files-found: warn
