@@ -1,0 +1,59 @@
+# S10 SDK build bench
+
+Measures the two numbers of 开源悬赏2 for one `S10_sdk_deploy` source tree, with the
+same command the SDK README documents:
+
+| Measurement | What is done |
+| --- | --- |
+| A: full build | `colcon build --packages-up-to s10_sdk_deploy --cmake-args -DBUILD_PLATFORM=<platform>` from a clean `build/ install/ log/` |
+| B: kp / kd rebuild | change kp `80 -> 82` and kd `2 -> 2.2` only, keep the build directory, run the same command again |
+
+Each round copies `drdds` and `S10_sdk_deploy` into a fresh workspace, so the
+tree passed with `--src` is never modified. After every build a small probe runs
+the policy for 200 steps and checks the PD gains it applies (80 / 2 after the
+full build, 82 / 2.2 after the change). The make steps of the rebuild are
+recorded to show which files were compiled again.
+
+## On the robot (or any board with ROS 2 installed)
+
+```bash
+source /opt/ros/$ROS_DISTRO/setup.bash          # jazzy on the S10
+cd ~/S10_sdk_deploy                             # the workspace from the SDK README
+
+# original SDK: kp / kd live in run_policy/s10_policy_runner.hpp
+tools/build_bench/bench.sh --src src --mode baseline  --tag baseline  --out ~/bench-out
+
+# optimized SDK: kp / kd live in run_policy/s10_policy_gains.cpp
+tools/build_bench/bench.sh --src src --mode candidate --tag candidate --out ~/bench-out
+
+python3 src/S10_sdk_deploy/tools/build_bench/summarize.py < ~/bench-out/results.tsv
+```
+
+Options: `--rounds N` (default 3), `--jobs N` to pin the parallel jobs for both
+trees (default: all CPUs, as colcon does), `--platform arm|x86` (default `arm`),
+`--trace` to log the time of every compiler and Python call (generators,
+ament scripts), `--keep` to keep the workspaces. Results are appended to
+`<out>/results.tsv`, logs go to `<out>/logs/`.
+
+Run the same options for the baseline and the candidate tree, and run neither
+with a warm compiler cache: `ccache` in `PATH` is reported with a warning.
+
+## In a container (GitHub Actions or locally)
+
+`ci_run.sh` compares a baseline and a candidate tree inside
+`ros:jazzy-ros-base` on arm64:
+
+```bash
+docker run --rm -v "$PWD:/ws" -w /ws \
+  -e BASE_SRC=/ws/base/src -e CAND_SRC=/ws/cand/src -e OUT=/ws/bench-out \
+  ros:jazzy-ros-base \
+  bash /ws/cand/src/S10_sdk_deploy/tools/build_bench/ci_run.sh
+```
+
+`.github/workflows/s10-build-bench.yml` does exactly this on every push to a
+`perf/**` branch, with the baseline checked out from the upstream commit the
+branch is based on.
+
+Container and cloud timings are not S10 timings. They show whether the build
+passes on Ubuntu 24.04 / ROS 2 Jazzy / GCC 13, whether kp / kd take effect, and
+whether the ratio between the two trees holds on arm64.

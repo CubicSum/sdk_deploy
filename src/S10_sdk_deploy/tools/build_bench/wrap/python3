@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Python interpreter wrapper installed by "bench.sh --trace" through CMake's
+# Python3_EXECUTABLE: every Python process of the build (rosidl generators,
+# ament scripts, ...) goes through timeit.sh so that "bench.sh --trace"
+# reports where the build time goes besides the compilers.
+
+BENCH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+real_python=$(command -v python3)
+exec "$BENCH_DIR/timeit.sh" "$real_python" "$@"
