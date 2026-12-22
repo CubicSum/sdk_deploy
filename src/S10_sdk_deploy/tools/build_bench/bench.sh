@@ -55,12 +55,12 @@ case "$PLATFORM" in
     *) die "--platform must be arm or x86" ;;
 esac
 TAG=${TAG:-$MODE}
+echo "==> [$TAG] $MODE tree $SRC: $ROUNDS round(s), jobs=$JOBS, platform=$PLATFORM, trace=$TRACE"
 SRC=$(cd "$SRC" && pwd) || die "cannot enter --src"
 [ -d "$SRC/drdds" ] && [ -d "$SRC/S10_sdk_deploy" ] || die "$SRC must contain drdds/ and S10_sdk_deploy/"
 OUT=$(mkdir -p "$OUT" && cd "$OUT" && pwd)
 mkdir -p "$OUT/logs"
 [ -f "/opt/ros/$ROS_DISTRO/setup.bash" ] || die "/opt/ros/$ROS_DISTRO/setup.bash not found (set ROS_DISTRO)"
-command -v colcon >/dev/null 2>&1 || die "colcon not found; source the ROS setup first"
 
 NPROC=$(nproc)
 JOBS_PINNED=0
@@ -156,8 +156,14 @@ edit_gains() {
 
 # ---- preflight --------------------------------------------------------------
 
+# The ROS setup scripts are not written for `set -u` or `set -e` (they read
+# variables that earlier scripts happened to set, and some return non-zero),
+# so both options are relaxed while they are sourced.
+set +eu
 # shellcheck disable=SC1091
 source "/opt/ros/$ROS_DISTRO/setup.bash"
+set -eu
+command -v colcon >/dev/null 2>&1 || die "colcon not found after sourcing the ROS setup"
 if [ "$JOBS_PINNED" = 1 ]; then
     export MAKEFLAGS="-j$JOBS -l$JOBS"
 fi

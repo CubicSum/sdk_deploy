@@ -41,7 +41,10 @@ if [ -n "$missing" ]; then
     apt-get update
     # shellcheck disable=SC2086
     apt-get install -y --no-install-recommends $missing
+else
+    echo "==> all build dependencies are in the image"
 fi
+echo "==> ROS_DISTRO=$ROS_DISTRO  shell flags in this script: $-  rounds=$ROUNDS"
 
 # ---- 2. traced rounds --------------------------------------------------------
 
@@ -50,8 +53,13 @@ job_args=()
 [ -n "$JOBS" ] && job_args=(--jobs "$JOBS")
 
 if [ "${SKIP_TRACE:-0}" != 1 ]; then
-    bash "$BENCH_DIR/bench.sh" --src "$BASE_SRC" --mode baseline --tag trace_baseline --rounds 1 --trace --out "$OUT"
-    bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag trace_candidate --rounds 1 --trace --out "$OUT"
+    # The traced rounds only collect diagnostics: a problem with the timing
+    # wrappers must not stop the measured rounds.
+    for tree in "baseline:$BASE_SRC" "candidate:$CAND_SRC"; do
+        mode=${tree%%:*}
+        bash "$BENCH_DIR/bench.sh" --src "${tree#*:}" --mode "$mode" --tag "trace_$mode" --rounds 1 --trace \
+            --out "$OUT" || echo "==> traced round for $mode failed (rc=$?); continuing"
+    done
     for f in "$OUT"/logs/trace_*_cc.log; do
         [ -f "$f" ] || continue
         sort -t "$(printf '\t')" -k1,1nr "$f" | head -n 30 > "${f%.log}_top.txt"

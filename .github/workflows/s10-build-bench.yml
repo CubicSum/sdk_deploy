@@ -58,21 +58,50 @@ jobs:
 
       - name: Benchmark baseline and candidate
         run: |
+          set -o pipefail
           docker run --rm -v "$PWD:/ws" -w /ws \
             -e BASE_SRC=/ws/base/src \
             -e CAND_SRC=/ws/cand/src \
             -e OUT=/ws/bench-out \
             -e ROUNDS="$ROUNDS" \
             ros:jazzy-ros-base \
-            bash /ws/cand/src/S10_sdk_deploy/tools/build_bench/ci_run.sh
+            bash /ws/cand/src/S10_sdk_deploy/tools/build_bench/ci_run.sh 2>&1 | tee bench-output.log
 
-      - name: Show the summary on the run page
+      # The step summary is readable on the run page without signing in, so
+      # everything needed to judge the run goes there, including the reason of
+      # a failure.
+      - name: Show the results on the run page
         if: always()
-        run: cat bench-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          {
+            echo "## Benchmark summary"
+            cat bench-out/summary.md 2>/dev/null || echo "_The benchmark did not get as far as a summary._"
+            echo
+            echo "<details><summary>Last 150 lines of the benchmark output</summary>"
+            echo
+            echo '```'
+            tail -n 150 bench-output.log 2>/dev/null || echo "_no output_"
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "<details><summary>Results table, slowest compiler and Python calls, environment</summary>"
+            echo
+            for f in bench-out/results.tsv bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
+              [ -f "$f" ] || continue
+              echo "### $f"
+              echo '```'
+              cat "$f"
+              echo '```'
+              echo
+            done
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Print the results in the job log
         if: always()
         run: |
+          cat bench-output.log 2>/dev/null || true
           for f in bench-out/results.tsv bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
             [ -f "$f" ] || continue
             echo "===== $f ====="
