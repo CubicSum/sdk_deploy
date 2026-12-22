@@ -29,18 +29,22 @@ for pattern in "$@"; do
     report=$("${argv[@]}" -ftime-report -o /dev/null 2>&1)
     printf '%s\n' "$report" | awk '
         # GCC 9 and later print a table:
-        #   phase parser    0.40 ( 60%)   0.02 ( 50%)   0.42 ( 52%)   12345 kB ( 40%)
+        #    phase parser    0.40 ( 60%)   0.02 ( 50%)   0.42 ( 52%)   12345 kB ( 40%)
         # the third number is the wall time; the columns are usr, sys, wall, ggc
-        /^[A-Za-z]/ && !/^Time variable/ {
-            n = 0; wall = ""; label = ""
-            for (i = 1; i <= NF; i++) {
-                if ($i ~ /^[0-9]+\.[0-9]+$/ && i < NF &&
-                    ($(i + 1) ~ /%/ || ($(i + 1) == "(" && i + 2 <= NF && $(i + 2) ~ /%/))) {
-                    n++
-                    if (n == 3) wall = $i
-                    i += ($(i + 1) == "(") ? 2 : 1
-                } else if (n == 0) {
-                    label = label (label == "" ? "" : " ") $i
+        {
+            line = $0
+            sub(/^[ ]+/, "", line)
+            if (line !~ /^[A-Za-z]/ || line ~ /^Time variable/) next
+            n = split(line, f, " ")
+            count = 0; wall = ""; label = ""
+            for (i = 1; i <= n; i++) {
+                if (f[i] ~ /^[0-9]+\.[0-9]+$/ && i < n &&
+                    (f[i + 1] ~ /%/ || (f[i + 1] == "(" && i + 2 <= n && f[i + 2] ~ /%/))) {
+                    count++
+                    if (count == 3) wall = f[i]
+                    i += (f[i + 1] == "(") ? 2 : 1
+                } else if (count == 0) {
+                    label = label (label == "" ? "" : " ") f[i]
                 }
             }
             if (wall != "") printf "%8.2f  %s\n", wall, label

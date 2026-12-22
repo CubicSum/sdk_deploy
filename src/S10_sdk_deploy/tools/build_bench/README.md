@@ -74,7 +74,9 @@ message contains the tag `[quick]`) `ci_run.sh` builds the candidate only,
 one traced and one measured round: a look at a change in a few minutes. When
 `QUICK=1` and `VARIANT_ARGS` is set (the workflow takes it from a tag
 `[args -DS10_PCH=OFF]` in the commit message), the candidate is measured once
-more with these CMake arguments, under the tree `variant_r1`.
+more with these CMake arguments, under the tree `variant1_r1`; experiments
+are separated by `;` (`[args -DS10_PCH_RCLCPP=OFF;-DS10_PCH=OFF]` →
+`variant1_r1`, `variant2_r1`).
 
 Container and cloud timings are not S10 timings. They show whether the build
 passes on Ubuntu 24.04 / ROS 2 Jazzy / GCC 13, whether kp / kd take effect, and

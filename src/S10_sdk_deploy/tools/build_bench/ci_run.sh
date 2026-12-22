@@ -15,9 +15,10 @@
 #   SKIP_TRACE set to 1 to skip the traced rounds
 #   QUICK      set to 1 to build the candidate only (one traced and one measured
 #              round, no baseline): a fast look at a change while iterating
-#   VARIANT_ARGS  with QUICK: extra CMake arguments of an experiment (for
-#              example "-DS10_PCH=OFF"); the candidate is measured once more
-#              with them, under the tag "variant"
+#   VARIANT_ARGS  with QUICK: extra CMake arguments of experiments (for
+#              example "-DS10_PCH=OFF"; several experiments are separated
+#              by ";"); the candidate is measured once more with each of
+#              them, under the tags "variant1", "variant2", ...
 
 set -euo pipefail
 
@@ -123,21 +124,27 @@ fi
 if [ "$QUICK" = 1 ]; then
     bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag candidate_r1 --rounds 1 \
         "${job_args[@]}" --out "$OUT"
-    # An experiment with a switch of the build, when the commit message asks
-    # for it (VARIANT_ARGS="-DS10_PCH=OFF"): measured like the candidate, kept
-    # apart from it by its tag.
+    # Experiments with switches of the build, when the commit message asks for
+    # them (VARIANT_ARGS="-DS10_PCH=OFF"; several separated by ";"): each is
+    # measured like the candidate, kept apart from it by its tag.
     if [ -n "${VARIANT_ARGS:-}" ]; then
-        variant_args=()
-        for arg in $VARIANT_ARGS; do
-            variant_args+=(--cmake-arg "$arg")
+        IFS=';' read -r -a experiments <<< "$VARIANT_ARGS"
+        n=0
+        for experiment in "${experiments[@]}"; do
+            [ -n "$experiment" ] || continue
+            n=$((n + 1))
+            variant_args=()
+            for arg in $experiment; do
+                variant_args+=(--cmake-arg "$arg")
+            done
+            echo "==> experiment $n: $experiment"
+            bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag "trace_variant$n" --rounds 1 --trace \
+                --keep --out "$OUT" "${variant_args[@]}" || echo "==> traced experiment $n failed (rc=$?); continuing"
+            trace_reports "trace_variant$n"
+            rm -rf "$OUT/ws_trace_variant${n}_r1"
+            bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag "variant${n}_r1" --rounds 1 \
+                "${job_args[@]}" --out "$OUT" "${variant_args[@]}"
         done
-        echo "==> experiment: $VARIANT_ARGS"
-        bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag trace_variant --rounds 1 --trace \
-            --keep --out "$OUT" "${variant_args[@]}" || echo "==> traced experiment failed (rc=$?); continuing"
-        trace_reports trace_variant
-        rm -rf "$OUT"/ws_trace_variant_r1
-        bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag variant_r1 --rounds 1 \
-            "${job_args[@]}" --out "$OUT" "${variant_args[@]}"
     fi
 else
     for round in $(seq 1 "$ROUNDS"); do

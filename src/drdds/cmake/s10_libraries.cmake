@@ -136,17 +136,27 @@ add_library(s10_control_core STATIC
 s10_library_compile_settings(s10_control_core)
 
 # ---- precompiled headers -----------------------------------------------------
-# Two, built at the same time on two cores. rclcpp takes four times as long
+# Two, built at the same time on two cores. rclcpp takes three times as long
 # to parse as Eigen, so the control core gets one with Eigen only: all of its
 # files (only two of them use rclcpp, and they parse it themselves) compile
 # while the precompiled header with rclcpp is still being built for the files
 # with an endpoint. One header for both would hold the whole control core back
 # until it is done, with three cores idle.
+#
+# S10_PCH_RCLCPP=OFF leaves rclcpp out of the header of the DDS layer as well:
+# the files with an endpoint then parse it each (in parallel), and nothing
+# waits for a header that takes three times as long as any of them.
+option(S10_PCH_RCLCPP "Include rclcpp in the precompiled header of the DDS interface layer" ON)
 if(S10_PCH AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
   target_precompile_headers(s10_control_core PRIVATE
     "${S10_SDK_DIR}/cmake/s10_pch_eigen.hpp")
-  target_precompile_headers(s10_dds_interfaces PRIVATE
-    "${S10_SDK_DIR}/cmake/s10_pch.hpp")
+  if(S10_PCH_RCLCPP)
+    target_precompile_headers(s10_dds_interfaces PRIVATE
+      "${S10_SDK_DIR}/cmake/s10_pch.hpp")
+  else()
+    target_precompile_headers(s10_dds_interfaces PRIVATE
+      "${S10_SDK_DIR}/cmake/s10_pch_eigen.hpp")
+  endif()
 endif()
 
 # ---- batches -----------------------------------------------------------------
