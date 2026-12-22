@@ -77,9 +77,8 @@ endif()
 # 生成的代码：同一个库的若干个文件放在一个翻译单元里编译，公共的头文件只解析一次。
 # 每个翻译单元的固定开销（启动编译器、解析 rosidl 和 Fast-CDR 的头文件）占这些文件
 # 编译时间的大半，所以是 CPU 最多的那部分。
-# 只合并这五个库：C 生成器库的 *__description.c 里有同名的 static 数组；introspection_cpp 的每个文件
-# 都特化 get_message_type_support_handle<T>()，而前面的文件已经用到了后面文件才特化的类型。
-# 合并前后这五个库定义的外部符号集合相同（本机 clang 下用 nm 比对过）。
+# 只合并这四个库：C 生成器库的 *__description.c 里有同名的 static 数组。
+# 第五个库 introspection_cpp 也能合并，但要先按类型的依赖排序，见 cmake/type_order.cmake。
 # 每批不大：翻译单元越长，落在较慢的核上的那一批越拖尾。Fast-CDR 的两个库按
 # DRDDS_UNITY_BATCH_SIZE 分批，另外三个库整库一批（都不超过一秒）。
 option(DRDDS_UNITY_BUILD "Compile the generated code of drdds in batches" ON)
@@ -102,6 +101,11 @@ if(DRDDS_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
       set_property(TARGET ${_library} PROPERTY UNITY_BUILD_BATCH_SIZE 64)
     endif()
   endforeach()
+  if(TARGET ${PROJECT_NAME}__rosidl_typesupport_introspection_cpp)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/type_order.cmake")
+    drdds_introspection_one_unit(${PROJECT_NAME}__rosidl_typesupport_introspection_cpp
+      ${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}")
+  endif()
 endif()
 
 ament_export_dependencies(rosidl_default_runtime)
