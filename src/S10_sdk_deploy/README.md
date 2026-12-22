@@ -95,7 +95,7 @@ Contact technical support to obtain the authorization code before enabling SDK m
 
 # scp to transfer files to S10 (open a terminal on your local computer)
 ssh user@10.21.33.103 'mkdir -p ~/S10_sdk_deploy/src'
-scp -r ~/sdk_deploy/src/drdds ~/sdk_deploy/src/s10_control_core ~/sdk_deploy/src/S10_sdk_deploy user@10.21.33.103:~/S10_sdk_deploy/src
+scp -r ~/sdk_deploy/src/drdds ~/sdk_deploy/src/S10_sdk_deploy user@10.21.33.103:~/S10_sdk_deploy/src
 
 # ssh connect for remote development
 ssh user@10.21.33.103

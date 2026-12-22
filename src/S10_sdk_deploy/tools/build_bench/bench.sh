@@ -213,8 +213,7 @@ for round in $(seq 1 "$ROUNDS"); do
     ws="$OUT/ws_${TAG}_r${round}"
     rm -rf "$ws"
     mkdir -p "$ws/src"
-    # every package of the tree (drdds, s10_sdk_deploy and, in the optimized
-    # tree, s10_control_core), without any build products
+    # every package of the tree (drdds and s10_sdk_deploy), without any build products
     for pkg in "$SRC"/*/; do
         name=$(basename "$pkg")
         cp -a "$pkg" "$ws/src/"

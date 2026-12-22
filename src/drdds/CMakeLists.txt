@@ -31,13 +31,23 @@ list(TRANSFORM MSG_FILES PREPEND "msg/")
 file(GLOB_RECURSE SRV_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/srv" "srv/*.srv")
 list(TRANSFORM SRV_FILES PREPEND "srv/")
 
-# S10 SDK 的 DDS 接口层只用到 drdds 生成的头文件。放在 drdds 包里，头文件一生成它就开始编译，
-# 与 drdds 自己的库同时进行；s10_sdk_deploy 包只保留入口 main() 和链接。
-# 这个目标先于 rosidl 的目标创建，生成结束后最先调度的是其中最耗时的文件。
-# -DDRDDS_WITH_S10_INTERFACES=OFF 时不在这里编译，s10_sdk_deploy 会自己编译这一层。
-option(DRDDS_WITH_S10_INTERFACES "Compile the DDS interface layer of the S10 SDK together with the drdds libraries" ON)
-if(DRDDS_WITH_S10_INTERFACES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy/src/dds_interface.cpp")
-  include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_dds_interfaces.cmake")
+# S10 SDK 的 C++ 代码在这里编译，见 cmake/s10_libraries.cmake：
+# - DDS 接口层只用到 drdds 生成的头文件，头文件一生成就开始编译，与生成的代码同时进行；
+# - 控制核心不依赖 drdds，和 DDS 接口层共用一个预编译头，所以放在同一个 CMake 工程里；
+# - 这些目标先于 rosidl 的目标创建，生成结束后最先调度的是其中最耗时的文件。
+# s10_sdk_deploy 包只保留入口 main() 和链接。
+# -DDRDDS_WITH_S10_LIBRARIES=OFF 时不在这里编译，s10_sdk_deploy 会自己编译这两个库。
+option(DRDDS_WITH_S10_LIBRARIES "Compile the C++ code of the S10 SDK together with the drdds libraries" ON)
+if(DRDDS_WITH_S10_LIBRARIES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy/src/dds_interface.cpp")
+  set(S10_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy")
+  set(S10_LIBRARIES_WITH_GENERATED_HEADERS ON)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_libraries.cmake")
+  install(TARGETS s10_pch s10_control_core s10_dds_interfaces
+    EXPORT export_s10_libraries
+    ARCHIVE DESTINATION lib)
+  # 必须在本文件的作用域里调用：这两个宏把要导出的东西记在所在作用域的变量里
+  ament_export_targets(export_s10_libraries HAS_LIBRARY_TARGET)
+  ament_export_dependencies(rclcpp std_msgs)
 endif()
 
 # The rosidl generators run in one process tree instead of one process each:
@@ -53,7 +63,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 rosidl_batch_end()
 
 if(TARGET s10_dds_interfaces)
-  s10_dds_interfaces_wait_for_headers()
+  s10_libraries_wait_for_headers()
 endif()
 
 ament_export_dependencies(rosidl_default_runtime)
