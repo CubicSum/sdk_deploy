@@ -31,9 +31,12 @@ python3 src/S10_sdk_deploy/tools/build_bench/summarize.py < ~/bench-out/results.
 
 Options: `--rounds N` (default 3), `--jobs N` to pin the parallel jobs for both
 trees (default: all CPUs, as colcon does), `--platform arm|x86` (default `arm`),
-`--trace` to log the time of every compiler and Python call (generators,
-ament scripts), `--keep` to keep the workspaces. Results are appended to
+`--trace` to log the start and wall time of every compiler and Python call,
+`--keep` to keep the workspaces. Results are appended to
 `<out>/results.tsv`, logs go to `<out>/logs/`.
+`python3 tools/build_bench/timeline.py < <cc log>` turns a trace into the
+timeline of a build: what ran when, how much ran in parallel, and when nothing
+timed was running.
 
 Run the same options for the baseline and the candidate tree, and run neither
 with a warm compiler cache: `ccache` in `PATH` is reported with a warning.

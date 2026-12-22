@@ -85,6 +85,18 @@ jobs:
             echo
             echo "</details>"
             echo
+            echo "<details><summary>Timeline of the traced rounds</summary>"
+            echo
+            for f in bench-out/logs/trace_*_timeline.txt; do
+              [ -f "$f" ] || continue
+              echo "### $f"
+              echo '```'
+              cat "$f"
+              echo '```'
+              echo
+            done
+            echo "</details>"
+            echo
             echo "<details><summary>Results table, slowest compiler and Python calls, environment</summary>"
             echo
             for f in bench-out/results.tsv bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do

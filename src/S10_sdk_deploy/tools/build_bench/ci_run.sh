@@ -62,7 +62,8 @@ if [ "${SKIP_TRACE:-0}" != 1 ]; then
     done
     for f in "$OUT"/logs/trace_*_cc.log; do
         [ -f "$f" ] || continue
-        sort -t "$(printf '\t')" -k1,1nr "$f" | head -n 30 > "${f%.log}_top.txt"
+        sort -t "$(printf '\t')" -k2,2nr "$f" | sed -n '1,40p' > "${f%.log}_top.txt"
+        python3 "$BENCH_DIR/timeline.py" < "$f" > "${f%.log}_timeline.txt"
     done
 fi
 

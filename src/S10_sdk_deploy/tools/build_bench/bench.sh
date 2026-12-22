@@ -103,10 +103,14 @@ build_steps() {
         | sed -E 's/^\[ *[0-9]+%\] //' | sort -u || true
 }
 
-# One colcon build from clean build directories; prints the wall time in seconds.
+# One colcon build; prints the wall time in seconds.
+#   build_once <label> clean   start from empty build/ install/ log/ (the full build)
+#   build_once <label> keep    keep them (the rebuild after the kp / kd change)
 build_once() {
-    local label=$1
-    rm -rf build install log
+    local label=$1 mode=${2:-clean}
+    if [ "$mode" = clean ]; then
+        rm -rf build install log
+    fi
     local cmake_args=(-DBUILD_PLATFORM="$PLATFORM")
     if [ "$TRACE" = 1 ]; then
         # Diagnostic round only: time every compiler and Python process of the
@@ -174,7 +178,7 @@ fi
 
 RESULTS="$OUT/results.tsv"
 if [ ! -f "$RESULTS" ]; then
-    printf 'tag\tmode\tround\ttrace\tfull_total\tfull_drdds\tfull_s10\tinc_total\tinc_drdds\tinc_s10\tjobs\tnproc\tplatform\tros_distro\tgains_probe\trecompiled\n' > "$RESULTS"
+    printf 'tag\tmode\tround\ttrace\tfull_total\tfull_drdds\tfull_core\tfull_s10\tinc_total\tinc_drdds\tinc_core\tinc_s10\tjobs\tnproc\tplatform\tros_distro\tgains_probe\trecompiled\n' > "$RESULTS"
 fi
 
 {
@@ -197,30 +201,32 @@ for round in $(seq 1 "$ROUNDS"); do
     done
 
     echo "==> [$TAG] round $round/$ROUNDS: full build"
-    full_total=$(cd "$ws" && build_once "r${round}_full")
+    full_total=$(cd "$ws" && build_once "r${round}_full" clean)
     full_log="$OUT/logs/${TAG}_r${round}_full.log"
     full_drdds=$(pkg_seconds drdds "$full_log")
+    full_core=$(pkg_seconds s10_control_core "$full_log")
     full_s10=$(pkg_seconds s10_sdk_deploy "$full_log")
     probe_full=$("$BENCH_DIR/probe.sh" --s10 "$ws/src/S10_sdk_deploy" --platform "$PLATFORM" \
                     --expect-kp 80 --expect-kd 2 --out "$ws" || echo "PROBE_FAILED")
 
-    echo "==> [$TAG] round $round/$ROUNDS: change kp / kd, rebuild"
+    echo "==> [$TAG] round $round/$ROUNDS: change kp / kd, rebuild (build directory kept)"
     edit_gains "$ws/src/S10_sdk_deploy"
-    inc_total=$(cd "$ws" && build_once "r${round}_inc")
+    inc_total=$(cd "$ws" && build_once "r${round}_inc" keep)
     inc_log="$OUT/logs/${TAG}_r${round}_inc.log"
     inc_drdds=$(pkg_seconds drdds "$inc_log")
+    inc_core=$(pkg_seconds s10_control_core "$inc_log")
     inc_s10=$(pkg_seconds s10_sdk_deploy "$inc_log")
     recompiled=$(cd "$ws" && build_steps s10_sdk_deploy | tr '\n' ';' | sed 's/;$//')
     probe_inc=$("$BENCH_DIR/probe.sh" --s10 "$ws/src/S10_sdk_deploy" --platform "$PLATFORM" \
                     --expect-kp 82 --expect-kd 2.2 --out "$ws" || echo "PROBE_FAILED")
 
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "$TAG" "$MODE" "$round" "$TRACE" "$full_total" "${full_drdds:-n/a}" "${full_s10:-n/a}" \
-        "$inc_total" "${inc_drdds:-n/a}" "${inc_s10:-n/a}" "$JOBS" "$NPROC" "$PLATFORM" "$ROS_DISTRO" \
-        "$probe_full | $probe_inc" "$recompiled" >> "$RESULTS"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$TAG" "$MODE" "$round" "$TRACE" "$full_total" "${full_drdds:-n/a}" "${full_core:-n/a}" "${full_s10:-n/a}" \
+        "$inc_total" "${inc_drdds:-n/a}" "${inc_core:-n/a}" "${inc_s10:-n/a}" "$JOBS" "$NPROC" "$PLATFORM" \
+        "$ROS_DISTRO" "$probe_full | $probe_inc" "$recompiled" >> "$RESULTS"
 
-    echo "    A (full)      = ${full_total}s   [drdds ${full_drdds:-n/a}s, s10_sdk_deploy ${full_s10:-n/a}s]"
-    echo "    B (kp/kd inc) = ${inc_total}s   [drdds ${inc_drdds:-n/a}s, s10_sdk_deploy ${inc_s10:-n/a}s]"
+    echo "    A (full)      = ${full_total}s   [drdds ${full_drdds:-n/a}s, s10_control_core ${full_core:-n/a}s, s10_sdk_deploy ${full_s10:-n/a}s]"
+    echo "    B (kp/kd inc) = ${inc_total}s   [drdds ${inc_drdds:-n/a}s, s10_control_core ${inc_core:-n/a}s, s10_sdk_deploy ${inc_s10:-n/a}s]"
     echo "    rebuilt: ${recompiled:-n/a}"
     echo "    gains probe: ${probe_full} | ${probe_inc}"
 

@@ -48,8 +48,8 @@ def main() -> None:
     print()
     print("| mode | package | full build, s | kp/kd rebuild, s |")
     print("|---|---|---|---|")
-    # results.tsv abbreviates the s10_sdk_deploy columns to keep the lines short
-    columns = {"drdds": "drdds", "s10_sdk_deploy": "s10"}
+    # results.tsv abbreviates two column names to keep the lines short
+    columns = {"drdds": "drdds", "s10_control_core": "core", "s10_sdk_deploy": "s10"}
     for mode in ("baseline", "candidate"):
         group = by_mode.get(mode, [])
         for package, column in columns.items():
