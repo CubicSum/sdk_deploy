@@ -10,12 +10,14 @@
 #
 # The sources stay in the S10 SDK directory and are compiled as they are
 # there: C++17, Release, no warnings. The files without an endpoint are
-# compiled in one batch. The files that instantiate an rclcpp endpoint are
-# compiled S10_ENDPOINT_BATCH_SIZE per translation unit: much of what rclcpp
-# instantiates for an endpoint does not depend on the message type, so several
-# endpoints in one translation unit cost far less than apart; the larger the
-# batch, the fewer translation units run in parallel. No precompiled header by
-# default: S10_DDS_PCH and S10_PCH_DDS_LAYER below are the two ways to have one.
+# compiled in one batch, and parse no rclcpp beyond the few headers they use
+# (see interface/robot/hardware/dds_endpoints.hpp in the SDK). The files that
+# instantiate an rclcpp endpoint are compiled S10_ENDPOINT_BATCH_SIZE per
+# translation unit: much of what rclcpp instantiates for an endpoint does not
+# depend on the message type, so several endpoints in one translation unit cost
+# far less than apart; the larger the batch, the fewer translation units run in
+# parallel. There is no precompiled header: the one with rclcpp takes 13 s to
+# build and made the build 6 s longer (see the module of the control core).
 #
 # S10_SDK_DIR must name the S10 SDK directory before the module is included.
 # The module is included at the scope of the package's CMakeLists.txt; the
@@ -71,57 +73,6 @@ else()
   )
 endif()
 
-# ---- precompiled header ------------------------------------------------------
-# None by default: every file of the layer parses what it needs itself, in
-# parallel, as soon as make runs (the layer only waits for the generated
-# headers). With -DS10_DDS_PCH=ON the layer takes the header with rclcpp that
-# s10_control_core compiles while this package is being configured and its
-# code generated (see ../../s10_control_core/cmake/s10_control_core.cmake):
-# colcon builds the two packages at the same time and puts their build
-# directories side by side, so that directory is known here; it goes first in
-# the quote include path, and the same header as text, in the build directory
-# of this package, after it. GCC takes the precompiled header when it finds
-# it, and the text when it does not, or when it rejects the header because a
-# macro or an option of the compile differs from the ones it was compiled
-# with. On the bench this cost more than it saved; see the other module.
-# A third way is a header of this package's own, with Eigen and rclcpp:
-# -DS10_PCH_DDS_LAYER=ON. Every file of the layer waits for it to be built,
-# which takes three times as long as any of them, so it pays only with one
-# endpoint per translation unit: -DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON.
-option(S10_DDS_PCH "Use the header with rclcpp that s10_control_core precompiles for the DDS interface layer" OFF)
-option(S10_PCH_DDS_LAYER "Precompile Eigen/Dense and rclcpp in the drdds package for the DDS interface layer of the S10 SDK code" OFF)
-if(S10_PCH_DDS_LAYER AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
-  target_precompile_headers(s10_dds_interfaces PRIVATE
-    "${S10_SDK_DIR}/cmake/s10_pch.hpp")
-elseif(S10_DDS_PCH)
-  get_filename_component(_s10_core_build_dir "${CMAKE_BINARY_DIR}/../s10_control_core" ABSOLUTE)
-  set(_s10_pch_text_dir "${CMAKE_CURRENT_BINARY_DIR}/pch")
-  file(MAKE_DIRECTORY "${_s10_pch_text_dir}")
-  configure_file("${S10_SDK_DIR}/cmake/s10_pch_rclcpp.hpp" "${_s10_pch_text_dir}/s10_rclcpp_pch.hpp" COPYONLY)
-  target_compile_options(s10_dds_interfaces PRIVATE
-    "-iquote${_s10_core_build_dir}/dds_pch"
-    "-iquote${_s10_pch_text_dir}"
-    -include s10_rclcpp_pch.hpp
-    -Winvalid-pch)
-  # The files of the layer start as soon as the generated code exists, which
-  # can be before s10_control_core has finished the header: they wait for it,
-  # a few seconds at most (see the script). When it is there, the rule depends
-  # on it, so that it runs again when the header is made again.
-  set(_s10_pch_stamp "${_s10_pch_text_dir}/waited")
-  add_custom_command(OUTPUT "${_s10_pch_stamp}"
-    COMMAND "${CMAKE_COMMAND}"
-            "-DS10_DDS_PCH_DIR=${_s10_core_build_dir}/dds_pch"
-            "-DS10_DDS_PCH_FILE=${_s10_core_build_dir}/dds_pch/s10_rclcpp_pch.hpp.gch"
-            "-DS10_DDS_PCH_WAIT=2"
-            "-DS10_DDS_PCH_STAMP=${_s10_pch_stamp}"
-            "-DS10_DDS_PCH_DEPFILE=${_s10_pch_stamp}.d"
-            -P "${S10_SDK_DIR}/cmake/wait_for_pch.cmake"
-    DEPFILE "${_s10_pch_stamp}.d"
-    VERBATIM)
-  add_custom_target(s10_dds_pch_waited DEPENDS "${_s10_pch_stamp}")
-  add_dependencies(s10_dds_interfaces s10_dds_pch_waited)
-endif()
-
 # ---- batches -----------------------------------------------------------------
 
 # An experiment, off by default. The endpoints of the layer through the
@@ -137,10 +88,18 @@ option(S10_GENERIC_ENDPOINTS "Make the endpoints through the subscription and th
 if(S10_GENERIC_ENDPOINTS)
   target_compile_definitions(s10_dds_interfaces PRIVATE S10_DDS_GENERIC_ENDPOINTS)
 endif()
-# Also an experiment: the other five files of the layer, one translation unit
-# each instead of one together. Costs the parsing of rclcpp four more times;
-# the longest of them is then much shorter, which matters when the files start
-# late, as on the S10, where they wait for the generated code.
+# The other five files of the layer: one translation unit, or several. Every
+# unit parses the headers again (Eigen, onnxruntime, the SDK) and takes a core
+# while it runs. Measured on the arm64 runner of the bench (GCC 13, -O3, four
+# cores): together one unit of 4.7 s; one file per unit, five units of 2.4 to
+# 3.4 s, and a build 1.4 s longer, because they take cores from the endpoint
+# files. With eight cores the shorter unit should be what counts and the
+# parsing nothing: that is an estimate for the S10, to be checked with
+# robot_matrix.sh. "auto" takes one unit below eight processors and one file
+# per unit from eight on; a number from 1 to 5 is taken as it is.
+# (a text or a number, so not option(): that would make it a boolean)
+set(S10_DDS_LAYER_UNITS "auto" CACHE STRING
+  "Translation units for the other files of the DDS interface layer: auto, or 1 to 5")
 option(S10_DDS_LAYER_SPLIT "Compile the other files of the DDS interface layer one per translation unit" OFF)
 
 # (a number, so not option(): that would make it a boolean)
@@ -170,14 +129,44 @@ if(S10_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
       math(EXPR _in_group "${_in_group} + 1")
     endforeach()
   endif()
+  set(_units "${S10_DDS_LAYER_UNITS}")
   if(S10_DDS_LAYER_SPLIT)
-    set(_group 0)
-    foreach(_source IN LISTS S10_DDS_SOURCES)
-      math(EXPR _group "${_group} + 1")
-      set_property(SOURCE ${_source} PROPERTY UNITY_GROUP "dds_${_group}")
-    endforeach()
-  else()
+    set(_units 5)
+  elseif(NOT _units MATCHES "^[1-5]$")
+    include(ProcessorCount)
+    ProcessorCount(_processors)
+    if(_processors GREATER_EQUAL 8)
+      set(_units 5)
+    else()
+      set(_units 1)
+    endif()
+  endif()
+  message(STATUS "s10_dds_interfaces: the files without an endpoint in ${_units} translation unit(s)")
+  if(_units EQUAL 1)
     set_property(SOURCE ${S10_DDS_SOURCES} PROPERTY UNITY_GROUP "dds")
+  else()
+    # 依次分给各个单元：最长的文件（各自的代码量，实测 dds_interface、qw_state_machine
+    # 最长，dds_command_interface 很短）先分，各单元的代码量就接近
+    set(_unit 0)
+    foreach(_source
+        ${_s10_src}/dds_interface.cpp
+        ${_s10_src}/qw_state_machine.cpp
+        ${_s10_src}/s10_deploy.cpp
+        ${_s10_src}/s10_interface.cpp
+        ${_s10_src}/dds_command_interface.cpp)
+      set_property(SOURCE ${_source} PROPERTY UNITY_GROUP "dds_${_unit}")
+      math(EXPR _unit "${_unit} + 1")
+      if(NOT _unit LESS "${_units}")
+        set(_unit 0)
+      endif()
+    endforeach()
+    # a file of the layer that is not in the list above goes with the first unit
+    foreach(_source IN LISTS S10_DDS_SOURCES)
+      get_source_file_property(_group ${_source} UNITY_GROUP)
+      if(NOT _group)
+        set_property(SOURCE ${_source} PROPERTY UNITY_GROUP "dds_0")
+      endif()
+    endforeach()
   endif()
   set_property(TARGET s10_dds_interfaces PROPERTY UNITY_BUILD TRUE)
   set_property(TARGET s10_dds_interfaces PROPERTY UNITY_BUILD_MODE GROUP)

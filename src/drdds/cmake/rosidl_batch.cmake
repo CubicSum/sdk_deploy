@@ -317,12 +317,11 @@ function(rosidl_batch_end)
   endif()
 
   # Run the generators now, while CMake configures. Nothing else happens at
-  # that time, and the build would otherwise start with them: the files with
-  # a rclcpp endpoint can begin as soon as the precompiled header exists
-  # instead of after the generators. On a rebuild where no interface file
-  # changed the script finds every output up to date and exits. The rule
-  # above stays: it runs the generators again when an interface file changes
-  # without CMake being run again.
+  # that time, and the build would otherwise start with them: the files of the
+  # build can begin as soon as CMake is done instead of after the generators.
+  # On a rebuild where no interface file changed the script finds every output
+  # up to date and exits. The rule above stays: it runs the generators again
+  # when an interface file changes without CMake being run again.
   if(ROSIDL_BATCH_AT_CONFIGURE)
     set(_inputs "${_rosidl_batch_dir}/rosidl_batch__inputs.txt")
     list(JOIN _depends "\n" _inputs_text)

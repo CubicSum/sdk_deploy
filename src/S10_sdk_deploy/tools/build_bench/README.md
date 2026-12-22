@@ -42,7 +42,7 @@ trees (default: all CPUs, as colcon does), `--platform arm|x86` (default `arm`),
 `--trace` to log the start and wall time of every compiler and Python call and
 to have CMake write a profile of its configure run (`build/<package>/cmake-profile.json`),
 `--keep` to keep the workspaces, `--cmake-arg <argument>` (repeatable) to pass
-extra CMake arguments, for example `-DS10_PCH=OFF` or `-DS10_UNITY_BUILD=OFF`.
+extra CMake arguments, for example `-DS10_UNITY_BUILD=OFF`.
 With `--cmake-arg` the build command is no longer the official one: such a run
 is an experiment, not the bounty's measurement. Results are appended to
 `<out>/results.tsv`, logs go to `<out>/logs/`.
@@ -68,13 +68,9 @@ bash $B/robot_matrix.sh ../sdk_deploy-base/src src ~/bench-out     # about half 
 
 | Tag | Switch | What it tells |
 | --- | --- | --- |
-| `dds_pch` | `-DS10_DDS_PCH=ON` | `s10_control_core` precompiles rclcpp for the files with an endpoint while drdds is configured; on the four cores of the runner this cost more than it saved, with eight cores it might not |
 | `batch3` | `-DS10_ENDPOINT_BATCH_SIZE=3` | three endpoint files per translation unit: less CPU, two longer units |
 | `shared_endpoints` | `-DS10_GENERIC_ENDPOINTS=ON` | the topics through the subscription and publisher of rclcpp without a message type: rclcpp is not instantiated per message type. Changes the code that is compiled; whether the bounty allows it is for DeepRobotics to say |
 | `shared_split` | `-DS10_GENERIC_ENDPOINTS=ON -DS10_DDS_LAYER_SPLIT=ON` | the same, and the other five files of the DDS interface layer one per translation unit |
-| `shared_pch` | `-DS10_GENERIC_ENDPOINTS=ON -DS10_DDS_PCH=ON` | the same as `shared_endpoints`, and rclcpp precompiled for the files of the DDS interface layer, which are then the longest compile |
-| `batch1_pch` | `-DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON` | six endpoint units behind one precompiled header |
-| `core_pch` | `-DS10_PCH=ON` | the control core behind a precompiled header for Eigen |
 | `lookups_every_time` | `-DROSIDL_LOOKUPS_ONCE=OFF` | every generator module looks the Python interpreter and the IDL files up again |
 | `stock_generated` | `-DDRDDS_UNITY_BUILD=OFF` | the generated code one file per translation unit |
 | `stock_generators` | `-DROSIDL_BATCH=OFF` | the rosidl generators one process each |
@@ -104,9 +100,9 @@ branch is based on. With `QUICK=1` (the workflow sets it for a commit whose
 message contains the tag `[quick]`) `ci_run.sh` builds the candidate only,
 one traced and one measured round: a look at a change in a few minutes. When
 `QUICK=1` and `VARIANT_ARGS` is set (the workflow takes it from a tag
-`[args -DS10_PCH=OFF]` in the commit message), the candidate is measured once
+`[args -DS10_UNITY_BUILD=OFF]` in the commit message), the candidate is measured once
 more with these CMake arguments, under the tree `variant1_r1`; experiments
-are separated by `;` (`[args -DS10_PCH=OFF;-DS10_ENDPOINT_BATCH_SIZE=2]` →
+are separated by `;` (`[args -DS10_UNITY_BUILD=OFF;-DS10_ENDPOINT_BATCH_SIZE=2]` →
 `variant1_r1`, `variant2_r1`).
 
 Container and cloud timings are not S10 timings. They show whether the build

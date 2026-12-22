@@ -13,8 +13,8 @@
 #            [--cmake-arg <argument>]...
 #
 # --cmake-arg is for experiments with a switch of the build (for example
-# -DS10_PCH=OFF): the build command is then no longer the official one, so
-# such a run does not count as the bounty's measurement.
+# -DS10_UNITY_BUILD=OFF): the build command is then no longer the official
+# one, so such a run does not count as the bounty's measurement.
 #
 # The build command is the one from the SDK README plus an explicit package-level
 # parallelism, and it is identical for both modes:

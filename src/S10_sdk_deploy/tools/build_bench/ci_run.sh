@@ -16,7 +16,7 @@
 #   QUICK      set to 1 to build the candidate only (one traced and one measured
 #              round, no baseline): a fast look at a change while iterating
 #   VARIANT_ARGS  with QUICK: extra CMake arguments of experiments (for
-#              example "-DS10_PCH=OFF"; several experiments are separated
+#              example "-DS10_UNITY_BUILD=OFF"; several experiments are separated
 #              by ";"); the candidate is measured once more with each of
 #              them, under the tags "variant1", "variant2", ...
 
@@ -63,7 +63,7 @@ trace_reports() {
             || echo "==> the compiler time report of $tag failed (rc=$?); continuing" >&2
         if [ -d "$OUT/ws_${tag}_r1/build/s10_control_core" ]; then
             "$BENCH_DIR/gcc_report.sh" "$OUT/ws_${tag}_r1/build/s10_control_core" "$OUT/logs/${tag}_r1_full_cc.log" \
-                cmake_pch.hxx.gch s10_control_core.dir/Unity \
+                s10_control_core.dir/Unity \
                 >> "$OUT/logs/${tag}_r1_gcc_time.txt" 2>&1 \
                 || echo "==> the compiler time report of the control core failed (rc=$?); continuing" >&2
         fi
@@ -78,31 +78,6 @@ trace_reports() {
             || echo "==> reading the CMake profile of $pkg failed; continuing" >&2
         rm -f "$profile"
     done
-    # Did the files of the DDS interface layer take the precompiled header of
-    # rclcpp that s10_control_core builds for them? One of them is compiled
-    # again, by the rule of the build and with the flags of the build, but
-    # without -w: the compiler then says when it did not take the header and
-    # why; and the dependency file of the object names the header when it did.
-    local layer="$OUT/ws_${tag}_r1/build/drdds/CMakeFiles/s10_dds_interfaces.dir"
-    if [ -f "$layer/flags.make" ]; then
-        {
-            echo "definitions of the layer as CMake writes them:"
-            sed -n 's/^CXX_DEFINES = //p' "$layer/flags.make"
-            unit=$(ls "$layer"/Unity/unity_endpoint*.cxx 2>/dev/null | head -1)
-            if [ -n "$unit" ]; then
-                touch "$unit"
-                (cd "$OUT/ws_${tag}_r1/build/drdds" && make CXX_COMPILER_LAUNCHER="$BENCH_DIR/nowarn.sh" \
-                    "CMakeFiles/s10_dds_interfaces.dir/Unity/$(basename "$unit").o" 2>&1 |
-                    grep -i -m8 "pch\|precompiled\|error")
-                echo "names the dependency file of the object (the header is taken when the .gch is in it and the headers of rclcpp are not):"
-                echo "   .gch: $(grep -c "s10_rclcpp_pch.hpp.gch" "${unit}.o.d" 2>/dev/null)   headers of rclcpp: $(grep -c "/rclcpp/" "${unit}.o.d" 2>/dev/null)"
-            fi
-            echo "precompiled header offered: $(ls -la "$OUT"/ws_${tag}_r1/build/s10_control_core/dds_pch/ 2>/dev/null | awk 'NR > 1 {print $5, $9}' | tr '\n' ';')"
-            echo "who defines ROS_PACKAGE_NAME:"
-            grep -rn "ROS_PACKAGE_NAME" "$ROS_ROOT/share" --include="*.cmake" 2>/dev/null | head -5 | cut -c1-260
-        } > "$OUT/logs/${tag}_r1_pch_check.txt" 2>&1 \
-            || echo "==> the check of the precompiled header of $tag failed (rc=$?); continuing" >&2
-    fi
     # the round trip through the endpoints of the DDS interface layer of this
     # workspace: a message of every topic the SDK subscribes to, and one the
     # SDK publishes, on the middleware of the container. It must work for the
@@ -181,7 +156,7 @@ if [ "$QUICK" = 1 ]; then
     bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag candidate_r1 --rounds 1 \
         "${job_args[@]}" --out "$OUT"
     # Experiments with switches of the build, when the commit message asks for
-    # them (VARIANT_ARGS="-DS10_PCH=OFF"; several separated by ";"): each is
+    # them (VARIANT_ARGS="-DS10_UNITY_BUILD=OFF"; several separated by ";"): each is
     # measured like the candidate, kept apart from it by its tag.
     if [ -n "${VARIANT_ARGS:-}" ]; then
         IFS=';' read -r -a experiments <<< "$VARIANT_ARGS"
