@@ -69,6 +69,7 @@ function(_rosidl_batch_record script outputs output_literals argv_json argv_lite
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_COUNT "${_count}")
 
   # every argument of the command, for the batch script and for the fallback
+  get_filename_component(_script_name "${script}" NAME)
   _rosidl_batch_json_string(_j_script "${script}")
   _rosidl_batch_json_string(_j_comment "${comment}")
   _rosidl_batch_json_string(_j_dir "${CMAKE_CURRENT_BINARY_DIR}")
@@ -88,6 +89,11 @@ function(_rosidl_batch_record script outputs output_literals argv_json argv_lite
     "_add_custom_command(OUTPUT\n${output_literals}  COMMAND \"Python3::Interpreter\"\n    ${_l_script}\n${argv_literals}  DEPENDS\n${depend_literals}  COMMENT ${_l_comment}\n  VERBATIM)\n")
 
   set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_OUTPUTS "${outputs}")
+  if(_script_name STREQUAL "rosidl_generator_cpp")
+    # the C++ headers of the interfaces: what a consumer needs before it can
+    # compile against them
+    set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_CPP_OUTPUTS "${outputs}")
+  endif()
   foreach(_d IN LISTS depends)
     # only files: a target of the stock command (the interface package's own
     # target) would make the single command depend on its own outputs
@@ -216,6 +222,7 @@ function(rosidl_batch_begin)
   set(_rosidl_batch_package "${PROJECT_NAME}" PARENT_SCOPE)
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_COUNT 0)
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_OUTPUTS "")
+  set_property(GLOBAL PROPERTY ROSIDL_BATCH_CPP_OUTPUTS "")
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_DEPENDS "")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/rosidl_batch__stock.cmake" "")
   set(_rosidl_batch_collecting TRUE PARENT_SCOPE)
@@ -246,6 +253,12 @@ function(rosidl_batch_end)
     if(_count GREATER 0)
       message(STATUS "${_rosidl_batch_package}: rosidl_batch is not usable here, running the generators one by one")
       include("${_stock}")
+      # the C++ headers come from the stock command of rosidl_generator_cpp,
+      # which lives in this directory
+      get_property(_cpp_outputs GLOBAL PROPERTY ROSIDL_BATCH_CPP_OUTPUTS)
+      if(_cpp_outputs)
+        add_custom_target(${_rosidl_batch_package}_generated DEPENDS ${_cpp_outputs})
+      endif()
     endif()
     return()
   endif()
@@ -269,5 +282,9 @@ function(rosidl_batch_end)
     DEPENDS ${_depends} "${_script}"
     COMMENT "Generating the ROS interfaces of ${_rosidl_batch_package} (${_count} generators in one process)"
     VERBATIM)
+  # A target for everything the generators produce: code that only needs the
+  # headers (not the libraries built from them) can depend on this target and
+  # compile while the libraries are being built.
+  add_custom_target(${_rosidl_batch_package}_generated DEPENDS ${_outputs})
   message(STATUS "${_rosidl_batch_package}: rosidl_batch runs ${_count} generators in one process")
 endfunction()
