@@ -29,28 +29,25 @@
 #   rosidl_generate_interfaces(${PROJECT_NAME} ...)
 #   rosidl_batch_end()
 #
+# rosidl_batch_end() also adds the target <package>_generated with everything
+# the generators produce. Code that only needs the headers can depend on it
+# and compile while the libraries are being built.
+#
 # -DROSIDL_BATCH=OFF leaves the generator commands exactly as the stock build
-# registers them. If the batch script does not pass its self test on this
-# system, the original commands are added unchanged.
+# registers them. The same happens on a system where the script does not pass
+# its self test: the commands are then registered where and how rosidl does it.
 
 option(ROSIDL_BATCH "Run the rosidl generators of this package in one process" ON)
 set(ROSIDL_BATCH_JOBS "" CACHE STRING
   "Generators rosidl_batch runs at the same time (default: as many as there are)")
+set(ROSIDL_BATCH_DEPENDENT_TARGETS "" CACHE STRING
+  "Targets in another directory that use the generated files (rosidl_generator_py's are known)")
 
 set(_rosidl_batch_collecting FALSE)
+set(_rosidl_batch_usable FALSE)
 set(_rosidl_batch_dir "")
+set(_rosidl_batch_source_dir "")
 set(_rosidl_batch_package "")
-
-# Escape a value for a double quoted CMake string literal; the escaped ';'
-# keeps an argument that contains semicolons in one piece when the literal is
-# read back by include().
-function(_rosidl_batch_cmake_literal out value)
-  set(_v "${value}")
-  string(REPLACE "\\" "\\\\" _v "${_v}")
-  string(REPLACE "\"" "\\\"" _v "${_v}")
-  string(REPLACE ";" "\\;" _v "${_v}")
-  set(${out} "\"${_v}\"" PARENT_SCOPE)
-endfunction()
 
 # Escape a value for a JSON string.
 function(_rosidl_batch_json_string out value)
@@ -63,13 +60,12 @@ endfunction()
 # Remember one generator invocation for rosidl_batch_end(). The state lives in
 # global properties and files because rosidl_generator_py registers its command
 # from a subdirectory scope.
-function(_rosidl_batch_record script outputs output_literals argv_json argv_literals depends depend_literals comment)
+function(_rosidl_batch_record script outputs argv_json comment)
   get_property(_count GLOBAL PROPERTY ROSIDL_BATCH_COUNT)
   math(EXPR _count "${_count} + 1")
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_COUNT "${_count}")
 
-  # every argument of the command, for the batch script and for the fallback
-  get_filename_component(_script_name "${script}" NAME)
+  get_filename_component(_name "${script}" NAME)
   _rosidl_batch_json_string(_j_script "${script}")
   _rosidl_batch_json_string(_j_comment "${comment}")
   _rosidl_batch_json_string(_j_dir "${CMAKE_CURRENT_BINARY_DIR}")
@@ -81,26 +77,19 @@ function(_rosidl_batch_record script outputs output_literals argv_json argv_lite
   endif()
   file(APPEND "${_commands}" "{\"script\": ${_j_script}, \"args\": [${argv_json}], \"comment\": ${_j_comment}, \"directory\": ${_j_dir}}")
 
-  # the original command, for the fallback that adds it unchanged; one quoted
-  # literal per line, so that a path with a space or a ';' stays in one piece
-  _rosidl_batch_cmake_literal(_l_script "${script}")
-  _rosidl_batch_cmake_literal(_l_comment "${comment}")
-  file(APPEND "${_rosidl_batch_dir}/rosidl_batch__stock.cmake"
-    "_add_custom_command(OUTPUT\n${output_literals}  COMMAND \"Python3::Interpreter\"\n    ${_l_script}\n${argv_literals}  DEPENDS\n${depend_literals}  COMMENT ${_l_comment}\n  VERBATIM)\n")
-
   set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_OUTPUTS "${outputs}")
-  if(_script_name STREQUAL "rosidl_generator_cpp")
+  set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_DEPENDS "${script}")
+  if(_name STREQUAL "rosidl_generator_cpp")
     # the C++ headers of the interfaces: what a consumer needs before it can
     # compile against them
     set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_CPP_OUTPUTS "${outputs}")
   endif()
-  foreach(_d IN LISTS depends)
-    # only files: a target of the stock command (the interface package's own
-    # target) would make the single command depend on its own outputs
-    if(EXISTS "${_d}")
-      set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_DEPENDS "${_d}")
-    endif()
-  endforeach()
+  if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL _rosidl_batch_source_dir)
+    # the targets that use these files live in another directory and cannot
+    # see the rule of the single command, which is added in the package's own
+    # directory; they get a target-level dependency in rosidl_batch_end()
+    set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_OTHER_DIRS "${CMAKE_CURRENT_SOURCE_DIR}")
+  endif()
 endfunction()
 
 # Shadow add_custom_command() for this directory scope (and the scopes it adds
@@ -116,12 +105,8 @@ function(add_custom_command)
     math(EXPR _last "${ARGC} - 1")
     set(_state "")
     set(_outputs "")
-    set(_output_literals "")
     set(_argv_json "")
-    set(_argv_literals "")
     set(_script "")
-    set(_depends "")
-    set(_depend_literals "")
     set(_comment "")
     set(_expect_program FALSE)
     set(_awaiting_script FALSE)
@@ -158,8 +143,6 @@ function(add_custom_command)
         break()
       elseif(_state STREQUAL "outputs")
         list(APPEND _outputs "${_a}")
-        _rosidl_batch_cmake_literal(_l "${_a}")
-        string(APPEND _output_literals "    ${_l}\n")
       elseif(_state STREQUAL "argv")
         if(_expect_program)
           set(_expect_program FALSE)
@@ -176,13 +159,13 @@ function(add_custom_command)
           endif()
           _rosidl_batch_json_string(_j "${_a}")
           string(APPEND _argv_json "${_j}")
-          _rosidl_batch_cmake_literal(_l "${_a}")
-          string(APPEND _argv_literals "    ${_l}\n")
         endif()
       elseif(_state STREQUAL "depends")
-        list(APPEND _depends "${_a}")
-        _rosidl_batch_cmake_literal(_l "${_a}")
-        string(APPEND _depend_literals "    ${_l}\n")
+        # only the files: a target of the stock command (the interface package's
+        # own target) would make the single command depend on its own outputs
+        if(EXISTS "${_a}")
+          set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_DEPENDS "${_a}")
+        endif()
       elseif(_state STREQUAL "comment")
         set(_comment "${_a}")
       endif()
@@ -192,8 +175,7 @@ function(add_custom_command)
     get_filename_component(_name "${_script}" NAME)
     if(_plain AND NOT _outputs STREQUAL "" AND NOT _script STREQUAL "" AND NOT _argv_json STREQUAL ""
         AND EXISTS "${_script}" AND _name MATCHES "^rosidl_(generator|typesupport)_")
-      _rosidl_batch_record("${_script}" "${_outputs}" "${_output_literals}" "${_argv_json}" "${_argv_literals}"
-        "${_depends}" "${_depend_literals}" "${_comment}")
+      _rosidl_batch_record("${_script}" "${_outputs}" "${_argv_json}" "${_comment}")
       set(_recorded TRUE)
     endif()
   endif()
@@ -215,60 +197,60 @@ function(add_custom_command)
 endfunction()
 
 function(rosidl_batch_begin)
+  set(_rosidl_batch_collecting FALSE PARENT_SCOPE)
+  set(_rosidl_batch_usable FALSE PARENT_SCOPE)
   if(NOT ROSIDL_BATCH)
     return()
   endif()
   set(_rosidl_batch_dir "${CMAKE_CURRENT_BINARY_DIR}" PARENT_SCOPE)
+  set(_rosidl_batch_source_dir "${CMAKE_CURRENT_SOURCE_DIR}" PARENT_SCOPE)
   set(_rosidl_batch_package "${PROJECT_NAME}" PARENT_SCOPE)
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_COUNT 0)
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_OUTPUTS "")
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_CPP_OUTPUTS "")
   set_property(GLOBAL PROPERTY ROSIDL_BATCH_DEPENDS "")
-  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/rosidl_batch__stock.cmake" "")
-  set(_rosidl_batch_collecting TRUE PARENT_SCOPE)
+  set_property(GLOBAL PROPERTY ROSIDL_BATCH_OTHER_DIRS "")
+
+  # the batch script must be able to run the generators on this system, and
+  # CMake must be able to order the targets of another directory after it
+  set(_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/rosidl_batch.py")
+  set(_usable FALSE)
+  if(EXISTS "${_script}" AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.19)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_EXECUTABLE)
+      execute_process(
+        COMMAND "${Python3_EXECUTABLE}" "${_script}" --self-test
+        RESULT_VARIABLE _result
+        OUTPUT_QUIET ERROR_QUIET)
+      if(_result EQUAL 0)
+        set(_usable TRUE)
+      endif()
+    endif()
+  endif()
+  if(_usable)
+    set(_rosidl_batch_usable TRUE PARENT_SCOPE)
+    set(_rosidl_batch_collecting TRUE PARENT_SCOPE)
+  else()
+    message(STATUS "${PROJECT_NAME}: rosidl_batch is not usable here, running the generators one by one")
+  endif()
 endfunction()
 
 function(rosidl_batch_end)
   set(_rosidl_batch_collecting FALSE PARENT_SCOPE)
-  if(NOT ROSIDL_BATCH)
+  if(NOT _rosidl_batch_usable)
     return()
   endif()
   set(_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/rosidl_batch.py")
   set(_commands "${_rosidl_batch_dir}/rosidl_batch__commands.json")
-  set(_stock "${_rosidl_batch_dir}/rosidl_batch__stock.cmake")
   get_property(_count GLOBAL PROPERTY ROSIDL_BATCH_COUNT)
-
-  # the batch script must be able to run the generators on this system
-  set(_usable FALSE)
-  if(_count GREATER 0 AND EXISTS "${_script}" AND Python3_EXECUTABLE)
-    execute_process(
-      COMMAND "${Python3_EXECUTABLE}" "${_script}" --self-test
-      RESULT_VARIABLE _result
-      OUTPUT_QUIET ERROR_QUIET)
-    if(_result EQUAL 0)
-      set(_usable TRUE)
-    endif()
-  endif()
-  if(NOT _usable)
-    if(_count GREATER 0)
-      message(STATUS "${_rosidl_batch_package}: rosidl_batch is not usable here, running the generators one by one")
-      include("${_stock}")
-      # the C++ headers come from the stock command of rosidl_generator_cpp,
-      # which lives in this directory
-      get_property(_cpp_outputs GLOBAL PROPERTY ROSIDL_BATCH_CPP_OUTPUTS)
-      if(_cpp_outputs)
-        add_custom_target(${_rosidl_batch_package}_generated DEPENDS ${_cpp_outputs})
-      endif()
-    endif()
+  if(_count EQUAL 0)
     return()
   endif()
 
   file(APPEND "${_commands}" "\n]\n")
   get_property(_outputs GLOBAL PROPERTY ROSIDL_BATCH_OUTPUTS)
   get_property(_depends GLOBAL PROPERTY ROSIDL_BATCH_DEPENDS)
-  if(_depends)
-    list(REMOVE_DUPLICATES _depends)
-  endif()
+  list(REMOVE_DUPLICATES _depends)
   set(_jobs "")
   if(ROSIDL_BATCH_JOBS)
     set(_jobs --jobs "${ROSIDL_BATCH_JOBS}")
@@ -282,9 +264,42 @@ function(rosidl_batch_end)
     DEPENDS ${_depends} "${_script}"
     COMMENT "Generating the ROS interfaces of ${_rosidl_batch_package} (${_count} generators in one process)"
     VERBATIM)
-  # A target for everything the generators produce: code that only needs the
-  # headers (not the libraries built from them) can depend on this target and
-  # compile while the libraries are being built.
+
+  # Everything the generators produce, as a target: code that only needs the
+  # headers can depend on it and compile while the libraries are being built.
   add_custom_target(${_rosidl_batch_package}_generated DEPENDS ${_outputs})
+
+  # Every target of this directory that lists one of the files has its own copy
+  # of the rule and would run the command itself: they all wait for the target
+  # above instead, so that the generators run once.
+  get_directory_property(_targets BUILDSYSTEM_TARGETS)
+  foreach(_target IN LISTS _targets)
+    if(NOT _target STREQUAL "${_rosidl_batch_package}_generated")
+      get_target_property(_type ${_target} TYPE)
+      if(NOT _type STREQUAL "INTERFACE_LIBRARY")
+        add_dependencies(${_target} ${_rosidl_batch_package}_generated)
+      endif()
+    endif()
+  endforeach()
+
+  # The rule of the single command lives in this directory. A target in
+  # another directory that lists one of the files as a source cannot use that
+  # rule (rosidl_generator_py builds its library in a subdirectory): those
+  # targets wait for the target above as well. They are named, not looked up:
+  # the directory property BUILDSYSTEM_TARGETS of another directory does not
+  # list its own targets here.
+  get_property(_other_dirs GLOBAL PROPERTY ROSIDL_BATCH_OTHER_DIRS)
+  if(_other_dirs)
+    set(_in_other_dirs
+      ${_rosidl_batch_package}__py
+      ${_rosidl_batch_package}__rosidl_generator_py
+      ${ROSIDL_BATCH_DEPENDENT_TARGETS})
+    foreach(_target IN LISTS _in_other_dirs)
+      if(TARGET ${_target})
+        add_dependencies(${_target} ${_rosidl_batch_package}_generated)
+      endif()
+    endforeach()
+  endif()
+
   message(STATUS "${_rosidl_batch_package}: rosidl_batch runs ${_count} generators in one process")
 endfunction()
