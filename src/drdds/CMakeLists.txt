@@ -66,6 +66,23 @@ if(TARGET s10_dds_interfaces)
   s10_libraries_wait_for_headers()
 endif()
 
+# 生成的 C++ 代码：同一个库的若干个 .cpp 放在一个翻译单元里编译，公共的头文件只解析一次。
+# 每批不大：翻译单元越长，落在较慢的核上的那一批越拖尾。
+# 只合并这两个库：C 生成器的 *__description.c 里有同名的 static 数组；introspection_cpp 的每个文件
+# 都特化 get_message_type_support_handle<T>()，而前面的文件已经用到了后面文件才特化的类型。
+option(DRDDS_UNITY_BUILD "Compile the generated C++ files of drdds in batches" ON)
+set(DRDDS_UNITY_BATCH_SIZE "4" CACHE STRING "Generated C++ files per translation unit")
+if(DRDDS_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
+  foreach(_library
+      ${PROJECT_NAME}__rosidl_typesupport_fastrtps_c
+      ${PROJECT_NAME}__rosidl_typesupport_fastrtps_cpp)
+    if(TARGET ${_library})
+      set_property(TARGET ${_library} PROPERTY UNITY_BUILD TRUE)
+      set_property(TARGET ${_library} PROPERTY UNITY_BUILD_BATCH_SIZE ${DRDDS_UNITY_BATCH_SIZE})
+    endif()
+  endforeach()
+endif()
+
 ament_export_dependencies(rosidl_default_runtime)
 ament_package()
 
