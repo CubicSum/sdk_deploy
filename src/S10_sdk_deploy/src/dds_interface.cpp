@@ -158,7 +158,7 @@ void DdsInterface::ResetJointError() {
             msg.data.joints_data[i].control_word = control_word[j];
         }
         std::cout << "ResetJointError publish!! \n" << std::endl;
-        joint_cmd_pub_->publish(msg);
+        s10_dds::Publish(joint_cmd_pub_, msg);
         usleep(10 * 1000);
     }
 }
@@ -177,7 +177,7 @@ void DdsInterface::SetJointCommand(Eigen::Matrix<float, Eigen::Dynamic, 5> input
         msg.data.joints_data[i].control_word = kIndexMotorControl;
     }
     std::cout << "SetJointCommand publish!! \n" << std::endl;
-    joint_cmd_pub_->publish(msg);
+    s10_dds::Publish(joint_cmd_pub_, msg);
 }
 
 VecXf DdsInterface::GetMotorTemperture() {

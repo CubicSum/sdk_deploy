@@ -12,9 +12,12 @@
 
 namespace s10_dds {
 
-rclcpp::Publisher<drdds::msg::JointsDataCmd>::SharedPtr MakeJointsCmdPublisher(
-    rclcpp::Node& node, const rclcpp::QoS& qos) {
+PublisherOf<drdds::msg::JointsDataCmd> MakeJointsCmdPublisher(rclcpp::Node& node, const rclcpp::QoS& qos) {
+#ifdef S10_DDS_GENERIC_ENDPOINTS
+    return node.create_generic_publisher("/JOINTS_CMD", "drdds/msg/JointsDataCmd", qos);
+#else
     return node.create_publisher<drdds::msg::JointsDataCmd>("/JOINTS_CMD", qos);
+#endif
 }
 
 }  // namespace s10_dds

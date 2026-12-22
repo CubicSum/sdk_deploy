@@ -124,29 +124,61 @@ endif()
 
 # ---- batches -----------------------------------------------------------------
 
+# An experiment, off by default. The endpoints of the layer through the
+# subscription and the publisher of rclcpp that take a topic name and a type
+# name instead of a message type (see interface/robot/hardware/dds_endpoints.hpp):
+# the compiler then does not instantiate the templates of rclcpp for every
+# message type, which is most of the time of the files with an endpoint. The
+# callbacks still get the messages of their types. Whether this is within the
+# rules of the bounty (the same code compiled, only organised differently) is
+# for DeepRobotics to say: other participants asked the same question in the
+# forum. With it the six endpoint files are one translation unit.
+option(S10_GENERIC_ENDPOINTS "Make the endpoints through the subscription and the publisher of rclcpp without a message type" OFF)
+if(S10_GENERIC_ENDPOINTS)
+  target_compile_definitions(s10_dds_interfaces PRIVATE S10_DDS_GENERIC_ENDPOINTS)
+endif()
+# Also an experiment: the other five files of the layer, one translation unit
+# each instead of one together. Costs the parsing of rclcpp four more times;
+# the longest of them is then much shorter, which matters when the files start
+# late, as on the S10, where they wait for the generated code.
+option(S10_DDS_LAYER_SPLIT "Compile the other files of the DDS interface layer one per translation unit" OFF)
+
 # (a number, so not option(): that would make it a boolean)
 set(S10_ENDPOINT_BATCH_SIZE "2" CACHE STRING
   "Files with an rclcpp endpoint compiled in one translation unit (1 to 6)")
 if(S10_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
-  set_property(SOURCE ${S10_DDS_SOURCES} PROPERTY UNITY_GROUP "dds")
-  # 端点：每 S10_ENDPOINT_BATCH_SIZE 个文件一批。rclcpp 的实例化里有不少与消息类型无关，
-  # 同一个翻译单元里只做一次，批越大并行度越低。实测（GCC 13，-O3）：一个翻译单元的固定开销
-  # 约 5.5 秒（解析 rclcpp 和 Eigen、与消息类型无关的实例化和优化），每多一个端点约 3 秒；
-  # 6 个端点、每 2 个一批是单元最短的一档（3 个单元，各 10–13 秒），正好放进真机的 4 个大核；
-  # 每 3 个一批少花 CPU，只在核少到 4 个翻译单元放不下时更快
-  if(S10_ENDPOINT_BATCH_SIZE LESS 1)
-    set(S10_ENDPOINT_BATCH_SIZE 1)
-  endif()
   set(_group 0)
   set(_in_group "${S10_ENDPOINT_BATCH_SIZE}")
-  foreach(_source IN LISTS S10_DDS_ENDPOINT_SOURCES)
-    if(NOT _in_group LESS "${S10_ENDPOINT_BATCH_SIZE}")
-      math(EXPR _group "${_group} + 1")
-      set(_in_group 0)
+  if(S10_GENERIC_ENDPOINTS)
+    # the files with an endpoint are small without the templates of rclcpp
+    set_property(SOURCE ${S10_DDS_ENDPOINT_SOURCES} PROPERTY UNITY_GROUP "endpoints")
+  else()
+    # 端点：每 S10_ENDPOINT_BATCH_SIZE 个文件一批。rclcpp 的实例化里有不少与消息类型无关，
+    # 同一个翻译单元里只做一次，批越大并行度越低。实测（GCC 13，-O3）：一个翻译单元的固定开销
+    # 约 5.5 秒（解析 rclcpp 和 Eigen、与消息类型无关的实例化和优化），每多一个端点约 3 秒；
+    # 6 个端点、每 2 个一批是单元最短的一档（3 个单元，各 10–13 秒），正好放进真机的 4 个大核；
+    # 每 3 个一批少花 CPU，只在核少到 4 个翻译单元放不下时更快
+    if(S10_ENDPOINT_BATCH_SIZE LESS 1)
+      set(S10_ENDPOINT_BATCH_SIZE 1)
     endif()
-    set_property(SOURCE ${_source} PROPERTY UNITY_GROUP "endpoint_${_group}")
-    math(EXPR _in_group "${_in_group} + 1")
-  endforeach()
+    foreach(_source IN LISTS S10_DDS_ENDPOINT_SOURCES)
+      if(NOT _in_group LESS "${S10_ENDPOINT_BATCH_SIZE}")
+        math(EXPR _group "${_group} + 1")
+        set(_in_group 0)
+      endif()
+      set_property(SOURCE ${_source} PROPERTY UNITY_GROUP "endpoint_${_group}")
+      math(EXPR _in_group "${_in_group} + 1")
+    endforeach()
+  endif()
+  if(S10_DDS_LAYER_SPLIT)
+    set(_group 0)
+    foreach(_source IN LISTS S10_DDS_SOURCES)
+      math(EXPR _group "${_group} + 1")
+      set_property(SOURCE ${_source} PROPERTY UNITY_GROUP "dds_${_group}")
+    endforeach()
+  else()
+    set_property(SOURCE ${S10_DDS_SOURCES} PROPERTY UNITY_GROUP "dds")
+  endif()
   set_property(TARGET s10_dds_interfaces PROPERTY UNITY_BUILD TRUE)
   set_property(TARGET s10_dds_interfaces PROPERTY UNITY_BUILD_MODE GROUP)
 endif()

@@ -114,6 +114,6 @@ void S10Interface::SetJointCommand(Eigen::Matrix<float, Eigen::Dynamic, 5> input
         msg.data.joints_data[i].kd = input(i, 2);
         msg.data.joints_data[i].control_word = kIndexMotorControl;
     }
-    joint_cmd_pub_->publish(msg);
+    s10_dds::Publish(joint_cmd_pub_, msg);
 
 }

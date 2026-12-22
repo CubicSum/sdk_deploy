@@ -17,6 +17,7 @@
 #include "robot_interface.h"
 #include "dds_types.h"
 #include "rclcpp/rclcpp.hpp"
+#include "hardware/dds_endpoints.hpp"
 
 #include "drdds/msg/joints_data.hpp"
 #include "drdds/msg/joints_data_cmd.hpp"
@@ -52,10 +53,10 @@ protected:
     double time_stamp_;
     float remain_bat;
 
-    rclcpp::Publisher<drdds::msg::JointsDataCmd>::SharedPtr joint_cmd_pub_;
-    rclcpp::Subscription<drdds::msg::JointsData>::SharedPtr joint_data_sub_;
-    rclcpp::Subscription<drdds::msg::ImuData>::SharedPtr imu_data_sub_;
-    rclcpp::Subscription<drdds::msg::BatteryData>::SharedPtr health_data_sub_;
+    s10_dds::PublisherOf<drdds::msg::JointsDataCmd> joint_cmd_pub_;
+    s10_dds::SubscriptionOf<drdds::msg::JointsData> joint_data_sub_;
+    s10_dds::SubscriptionOf<drdds::msg::ImuData> imu_data_sub_;
+    s10_dds::SubscriptionOf<drdds::msg::BatteryData> health_data_sub_;
 
 
     bool IsDataUpdatedFinished();

@@ -12,9 +12,13 @@
 
 namespace s10_dds {
 
-rclcpp::Subscription<drdds::msg::ImuData>::SharedPtr MakeImuDataSubscription(
+SubscriptionOf<drdds::msg::ImuData> MakeImuDataSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, ImuDataCallback callback) {
+#ifdef S10_DDS_GENERIC_ENDPOINTS
+    return MakeSubscription<drdds::msg::ImuData>(node, "/IMU_DATA", "drdds/msg/ImuData", qos, std::move(callback));
+#else
     return node.create_subscription<drdds::msg::ImuData>("/IMU_DATA", qos, std::move(callback));
+#endif
 }
 
 }  // namespace s10_dds

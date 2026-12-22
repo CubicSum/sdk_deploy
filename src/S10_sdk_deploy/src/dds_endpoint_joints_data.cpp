@@ -12,9 +12,13 @@
 
 namespace s10_dds {
 
-rclcpp::Subscription<drdds::msg::JointsData>::SharedPtr MakeJointsDataSubscription(
+SubscriptionOf<drdds::msg::JointsData> MakeJointsDataSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, JointsDataCallback callback) {
+#ifdef S10_DDS_GENERIC_ENDPOINTS
+    return MakeSubscription<drdds::msg::JointsData>(node, "/JOINTS_DATA", "drdds/msg/JointsData", qos, std::move(callback));
+#else
     return node.create_subscription<drdds::msg::JointsData>("/JOINTS_DATA", qos, std::move(callback));
+#endif
 }
 
 }  // namespace s10_dds

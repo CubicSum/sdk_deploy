@@ -12,9 +12,13 @@
 
 namespace s10_dds {
 
-rclcpp::Subscription<drdds::msg::Steer>::SharedPtr MakeSteerSubscription(
+SubscriptionOf<drdds::msg::Steer> MakeSteerSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, SteerCallback callback) {
+#ifdef S10_DDS_GENERIC_ENDPOINTS
+    return MakeSubscription<drdds::msg::Steer>(node, "/STEER", "drdds/msg/Steer", qos, std::move(callback));
+#else
     return node.create_subscription<drdds::msg::Steer>("/STEER", qos, std::move(callback));
+#endif
 }
 
 }  // namespace s10_dds

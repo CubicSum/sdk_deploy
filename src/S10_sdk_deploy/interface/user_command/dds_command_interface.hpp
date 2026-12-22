@@ -15,6 +15,7 @@
 #include "drdds/msg/steer.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "hardware/dds_endpoints.hpp"
 
 #include <chrono>
 #include <cstring>
@@ -29,8 +30,8 @@ using namespace types;
 class DdsCommandInterface : public UserCommandInterface {
 private:
     rclcpp::Node::SharedPtr node_;
-    rclcpp::Subscription<drdds::msg::Steer>::SharedPtr steer_sub_;
-    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr key_sub_;
+    s10_dds::SubscriptionOf<drdds::msg::Steer> steer_sub_;
+    s10_dds::SubscriptionOf<std_msgs::msg::String> key_sub_;
 
     std::mutex cmd_mutex_;
 

@@ -35,6 +35,8 @@ run candidate "$CAND" candidate 3
 # the switches, two rounds each
 run candidate "$CAND" dds_pch 2 --cmake-arg -DS10_DDS_PCH=ON
 run candidate "$CAND" batch3 2 --cmake-arg -DS10_ENDPOINT_BATCH_SIZE=3
+run candidate "$CAND" shared_endpoints 2 --cmake-arg -DS10_GENERIC_ENDPOINTS=ON
+run candidate "$CAND" shared_split 2 --cmake-arg -DS10_GENERIC_ENDPOINTS=ON --cmake-arg -DS10_DDS_LAYER_SPLIT=ON
 run candidate "$CAND" batch1_pch 2 --cmake-arg -DS10_ENDPOINT_BATCH_SIZE=1 --cmake-arg -DS10_PCH_DDS_LAYER=ON
 run candidate "$CAND" core_pch 2 --cmake-arg -DS10_PCH=ON
 run candidate "$CAND" lookups_every_time 2 --cmake-arg -DROSIDL_LOOKUPS_ONCE=OFF

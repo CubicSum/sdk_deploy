@@ -12,9 +12,13 @@
 
 namespace s10_dds {
 
-rclcpp::Subscription<drdds::msg::BatteryData>::SharedPtr MakeBatteryDataSubscription(
+SubscriptionOf<drdds::msg::BatteryData> MakeBatteryDataSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, BatteryDataCallback callback) {
+#ifdef S10_DDS_GENERIC_ENDPOINTS
+    return MakeSubscription<drdds::msg::BatteryData>(node, "/BATTERY_DATA", "drdds/msg/BatteryData", qos, std::move(callback));
+#else
     return node.create_subscription<drdds::msg::BatteryData>("/BATTERY_DATA", qos, std::move(callback));
+#endif
 }
 
 }  // namespace s10_dds

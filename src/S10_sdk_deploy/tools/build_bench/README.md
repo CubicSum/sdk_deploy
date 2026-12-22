@@ -70,6 +70,8 @@ bash $B/robot_matrix.sh ../sdk_deploy-base/src src ~/bench-out     # about half 
 | --- | --- | --- |
 | `dds_pch` | `-DS10_DDS_PCH=ON` | `s10_control_core` precompiles rclcpp for the files with an endpoint while drdds is configured; on the four cores of the runner this cost more than it saved, with eight cores it might not |
 | `batch3` | `-DS10_ENDPOINT_BATCH_SIZE=3` | three endpoint files per translation unit: less CPU, two longer units |
+| `shared_endpoints` | `-DS10_GENERIC_ENDPOINTS=ON` | the topics through the subscription and publisher of rclcpp without a message type: rclcpp is not instantiated per message type. Changes the code that is compiled; whether the bounty allows it is for DeepRobotics to say |
+| `shared_split` | `-DS10_GENERIC_ENDPOINTS=ON -DS10_DDS_LAYER_SPLIT=ON` | the same, and the other five files of the DDS interface layer one per translation unit |
 | `batch1_pch` | `-DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON` | six endpoint units behind one precompiled header |
 | `core_pch` | `-DS10_PCH=ON` | the control core behind a precompiled header for Eigen |
 | `lookups_every_time` | `-DROSIDL_LOOKUPS_ONCE=OFF` | every generator module looks the Python interpreter and the IDL files up again |
