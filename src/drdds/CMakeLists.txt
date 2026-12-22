@@ -42,7 +42,7 @@ if(DRDDS_WITH_S10_LIBRARIES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_d
   set(S10_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy")
   set(S10_LIBRARIES_WITH_GENERATED_HEADERS ON)
   include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_libraries.cmake")
-  install(TARGETS s10_pch s10_control_core s10_dds_interfaces
+  install(TARGETS s10_control_core s10_dds_interfaces
     EXPORT export_s10_libraries
     ARCHIVE DESTINATION lib)
   # 必须在本文件的作用域里调用：这两个宏把要导出的东西记在所在作用域的变量里

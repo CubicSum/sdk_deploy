@@ -2,10 +2,11 @@
 # The two libraries that the C++ code of the S10 SDK compiles into, built by
 # whichever CMake project is best for the build:
 #
-#   s10_pch             one precompiled header (Eigen, rclcpp) for both of them
 #   s10_control_core    the state machine, the inputs and the policy: no drdds
 #   s10_dds_interfaces  the rclcpp endpoints and the DDS interface layer
 #
+# Each has its own precompiled header, built at the same time: Eigen for the
+# control core, Eigen and rclcpp for the layer.
 # With S10_LIBRARIES_WITH_GENERATED_HEADERS set (the drdds package sets it),
 # the DDS interface layer waits only for the headers that rosidl generates and
 # compiles while the code generated from them is being built. Without it (the
@@ -101,12 +102,6 @@ function(s10_library_compile_settings target)
   ament_target_dependencies(${target} rclcpp)
 endfunction()
 
-# ---- one precompiled header --------------------------------------------------
-
-add_library(s10_pch STATIC
-  ${S10_SDK_DIR}/cmake/s10_pch.cpp)
-s10_library_compile_settings(s10_pch)
-
 # ---- the DDS interface layer -------------------------------------------------
 # It comes before the control core on purpose: make starts the ready targets
 # in the order they were created, and the files with an rclcpp endpoint are
@@ -118,7 +113,6 @@ add_library(s10_dds_interfaces STATIC
   ${S10_DDS_ENDPOINT_SOURCES}
   ${S10_DDS_SOURCES})
 s10_library_compile_settings(s10_dds_interfaces)
-target_link_libraries(s10_dds_interfaces s10_pch)
 if(S10_LIBRARIES_WITH_GENERATED_HEADERS)
   # 本包生成的头文件；生成的库由使用方链接（rl_deploy）
   target_include_directories(s10_dds_interfaces PRIVATE
@@ -140,21 +134,26 @@ add_library(s10_control_core STATIC
   ${S10_CORE_NODE_SOURCES}
   ${S10_CORE_OTHER_SOURCES})
 s10_library_compile_settings(s10_control_core)
-# ament_target_dependencies() links with the plain signature; a target must use
-# one signature for all its calls to target_link_libraries()
-target_link_libraries(s10_control_core s10_pch)
 
-# The precompiled header is built once, as part of s10_pch, and reused by both
-# libraries.
+# ---- precompiled headers -----------------------------------------------------
+# Two, built at the same time on two cores. rclcpp takes four times as long
+# to parse as Eigen, so the control core gets one with Eigen only: all of its
+# files (only two of them use rclcpp, and they parse it themselves) compile
+# while the precompiled header with rclcpp is still being built for the files
+# with an endpoint. One header for both would hold the whole control core back
+# until it is done, with three cores idle.
 if(S10_PCH AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
-  target_precompile_headers(s10_pch PRIVATE
+  target_precompile_headers(s10_control_core PRIVATE
+    "${S10_SDK_DIR}/cmake/s10_pch_eigen.hpp")
+  target_precompile_headers(s10_dds_interfaces PRIVATE
     "${S10_SDK_DIR}/cmake/s10_pch.hpp")
-  target_precompile_headers(s10_control_core REUSE_FROM s10_pch)
-  target_precompile_headers(s10_dds_interfaces REUSE_FROM s10_pch)
 endif()
 
 # ---- batches -----------------------------------------------------------------
 
+option(S10_ENDPOINT_BATCH_SIZE "Files with an rclcpp endpoint compiled in one translation unit (1 to 6)" 1)
+set(S10_ENDPOINT_BATCH_SIZE "${S10_ENDPOINT_BATCH_SIZE}" CACHE STRING
+  "Files with an rclcpp endpoint compiled in one translation unit (1 to 6)")
 if(S10_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
   set_property(SOURCE ${S10_CORE_STATE_SOURCES} PROPERTY UNITY_GROUP "core_states")
   set_property(SOURCE ${S10_CORE_IO_SOURCES} PROPERTY UNITY_GROUP "core_io")
@@ -162,9 +161,24 @@ if(S10_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
   set_property(SOURCE ${S10_DDS_SOURCES} PROPERTY UNITY_GROUP "dds")
   # 一个文件一批
   set(_n 0)
-  foreach(_source IN LISTS S10_CORE_OTHER_SOURCES S10_DDS_ENDPOINT_SOURCES)
+  foreach(_source IN LISTS S10_CORE_OTHER_SOURCES)
     math(EXPR _n "${_n} + 1")
     set_property(SOURCE ${_source} PROPERTY UNITY_GROUP "alone_${_n}")
+  endforeach()
+  # 端点：每 S10_ENDPOINT_BATCH_SIZE 个文件一批。rclcpp 的实例化里有不少与消息
+  # 类型无关，同一个翻译单元里只做一次；批越大并行度越低
+  if(S10_ENDPOINT_BATCH_SIZE LESS 1)
+    set(S10_ENDPOINT_BATCH_SIZE 1)
+  endif()
+  set(_group 0)
+  set(_in_group "${S10_ENDPOINT_BATCH_SIZE}")
+  foreach(_source IN LISTS S10_DDS_ENDPOINT_SOURCES)
+    if(NOT _in_group LESS "${S10_ENDPOINT_BATCH_SIZE}")
+      math(EXPR _group "${_group} + 1")
+      set(_in_group 0)
+    endif()
+    set_property(SOURCE ${_source} PROPERTY UNITY_GROUP "endpoint_${_group}")
+    math(EXPR _in_group "${_in_group} + 1")
   endforeach()
   set_property(TARGET s10_control_core PROPERTY UNITY_BUILD TRUE)
   set_property(TARGET s10_control_core PROPERTY UNITY_BUILD_MODE GROUP)
