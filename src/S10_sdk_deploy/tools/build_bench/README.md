@@ -55,6 +55,30 @@ configuring.
 Run the same options for the baseline and the candidate tree, and run neither
 with a warm compiler cache: `ccache` in `PATH` is reported with a warning.
 
+### The switches, on the robot
+
+The defaults of this branch were chosen for the S10 (four big and four little
+cores) from measurements on four equal cores, which cannot tell every choice
+apart. `robot_matrix.sh` measures the baseline, the candidate as it is, and the
+candidate with each switch that a default depends on:
+
+```bash
+bash $B/robot_matrix.sh ../sdk_deploy-base/src src ~/bench-out     # about half an hour
+```
+
+| Tag | Switch | What it tells |
+| --- | --- | --- |
+| `batch3` | `-DS10_ENDPOINT_BATCH_SIZE=3` | three endpoint files per translation unit: less CPU, two longer units |
+| `batch1_pch` | `-DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON` | six endpoint units behind one precompiled header |
+| `core_pch` | `-DS10_PCH=ON` | the control core behind a precompiled header for Eigen |
+| `lookups_every_time` | `-DROSIDL_LOOKUPS_ONCE=OFF` | every generator module looks the Python interpreter and the IDL files up again |
+| `stock_generated` | `-DDRDDS_UNITY_BUILD=OFF` | the generated code one file per translation unit |
+| `stock_generators` | `-DROSIDL_BATCH=OFF` | the rosidl generators one process each |
+
+`results.tsv`, `summary.md` and `logs/` (with the timelines of the traced
+rounds, `timeline.py`, and where the compiler and CMake spend their time,
+`gcc_time.txt`, `cmake_profile_*.txt`) are what a comparison needs.
+
 ## In a container (GitHub Actions or locally)
 
 `ci_run.sh` compares a baseline and a candidate tree inside
