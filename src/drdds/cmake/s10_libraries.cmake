@@ -107,25 +107,18 @@ add_library(s10_pch STATIC
   ${S10_SDK_DIR}/cmake/s10_pch.cpp)
 s10_library_compile_settings(s10_pch)
 
-# ---- the control core --------------------------------------------------------
-
-add_library(s10_control_core STATIC
-  ${S10_CORE_STATE_SOURCES}
-  ${S10_CORE_IO_SOURCES}
-  ${S10_CORE_NODE_SOURCES}
-  ${S10_CORE_OTHER_SOURCES})
-s10_library_compile_settings(s10_control_core)
-# ament_target_dependencies() links with the plain signature; a target must use
-# one signature for all its calls to target_link_libraries()
-target_link_libraries(s10_control_core s10_pch)
-
 # ---- the DDS interface layer -------------------------------------------------
+# It comes before the control core on purpose: make starts the ready targets
+# in the order they were created, and the files with an rclcpp endpoint are
+# the longest of the whole build, so they must be the first to start once the
+# precompiled header exists. The layer does not link the control core (that
+# would hold its files back until the core is complete): rl_deploy links both.
 
 add_library(s10_dds_interfaces STATIC
-  ${S10_DDS_SOURCES}
-  ${S10_DDS_ENDPOINT_SOURCES})
+  ${S10_DDS_ENDPOINT_SOURCES}
+  ${S10_DDS_SOURCES})
 s10_library_compile_settings(s10_dds_interfaces)
-target_link_libraries(s10_dds_interfaces s10_control_core s10_pch)
+target_link_libraries(s10_dds_interfaces s10_pch)
 if(S10_LIBRARIES_WITH_GENERATED_HEADERS)
   # 本包生成的头文件；生成的库由使用方链接（rl_deploy）
   target_include_directories(s10_dds_interfaces PRIVATE
@@ -138,6 +131,18 @@ else()
     drdds
   )
 endif()
+
+# ---- the control core --------------------------------------------------------
+
+add_library(s10_control_core STATIC
+  ${S10_CORE_STATE_SOURCES}
+  ${S10_CORE_IO_SOURCES}
+  ${S10_CORE_NODE_SOURCES}
+  ${S10_CORE_OTHER_SOURCES})
+s10_library_compile_settings(s10_control_core)
+# ament_target_dependencies() links with the plain signature; a target must use
+# one signature for all its calls to target_link_libraries()
+target_link_libraries(s10_control_core s10_pch)
 
 # The precompiled header is built once, as part of s10_pch, and reused by both
 # libraries.
