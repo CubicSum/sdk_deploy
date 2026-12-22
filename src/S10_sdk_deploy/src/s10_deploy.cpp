@@ -3,7 +3,7 @@
 #include <iostream>
 
 #include "quadruped_wheel/qw_state_machine.hpp"
-#include <rclcpp/utilities.hpp>
+#include <rclcpp/utilities.hpp>  // rclcpp::init(), rclcpp::shutdown()
 
 using namespace types;
 

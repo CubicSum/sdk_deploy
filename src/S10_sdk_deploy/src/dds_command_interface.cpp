@@ -89,7 +89,7 @@ DdsCommandInterface::~DdsCommandInterface() {
     Stop();
 }
 
-void DdsCommandInterface::SetNode(rclcpp::Node::SharedPtr node) {
+void DdsCommandInterface::SetNode(std::shared_ptr<rclcpp::Node> node) {
     node_ = node;
 }
 

@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
             battery_pub->publish(battery_data);
             steer_pub->publish(steer_data);
             key_pub->publish(key_data);
-            s10_dds::Publish(cmd, cmd_data);
+            s10_dds::PublishJointsCmd(cmd, cmd_data);
         }
         rclcpp::spin_some(node);
         rate.sleep();

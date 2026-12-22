@@ -8,11 +8,11 @@
  * @copyright Copyright (c) 2026  DeepRobotics
  */
 
-#include "hardware/dds_endpoints.hpp"
+#include "hardware/dds_endpoints_detail.hpp"
 
 namespace s10_dds {
 
-SubscriptionOf<drdds::msg::ImuData> MakeImuDataSubscription(
+Subscription MakeImuDataSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, ImuDataCallback callback) {
 #ifdef S10_DDS_GENERIC_ENDPOINTS
     return MakeSubscription<drdds::msg::ImuData>(node, "/IMU_DATA", "drdds/msg/ImuData", qos, std::move(callback));

@@ -9,7 +9,8 @@
  */
 
 #include "state_machine_base.h"
-#include "rclcpp/rclcpp.hpp"
+#include <rclcpp/context.hpp>    // rclcpp::ok()
+#include <rclcpp/executors.hpp>  // rclcpp::spin()
 
 void StateMachineBase::Run() {
     run_thread_ = std::thread(&StateMachineBase::RunThread, this);

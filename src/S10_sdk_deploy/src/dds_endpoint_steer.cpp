@@ -8,11 +8,11 @@
  * @copyright Copyright (c) 2026  DeepRobotics
  */
 
-#include "hardware/dds_endpoints.hpp"
+#include "hardware/dds_endpoints_detail.hpp"
 
 namespace s10_dds {
 
-SubscriptionOf<drdds::msg::Steer> MakeSteerSubscription(
+Subscription MakeSteerSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, SteerCallback callback) {
 #ifdef S10_DDS_GENERIC_ENDPOINTS
     return MakeSubscription<drdds::msg::Steer>(node, "/STEER", "drdds/msg/Steer", qos, std::move(callback));

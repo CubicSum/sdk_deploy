@@ -14,7 +14,6 @@
 #include "user_command_interface.h"
 #include "drdds/msg/steer.hpp"
 #include "std_msgs/msg/string.hpp"
-#include "rclcpp/rclcpp.hpp"
 #include "hardware/dds_endpoints.hpp"
 
 #include <chrono>
@@ -29,9 +28,9 @@ using namespace types;
 
 class DdsCommandInterface : public UserCommandInterface {
 private:
-    rclcpp::Node::SharedPtr node_;
-    s10_dds::SubscriptionOf<drdds::msg::Steer> steer_sub_;
-    s10_dds::SubscriptionOf<std_msgs::msg::String> key_sub_;
+    std::shared_ptr<rclcpp::Node> node_;
+    s10_dds::Subscription steer_sub_;
+    s10_dds::Subscription key_sub_;
 
     std::mutex cmd_mutex_;
 
@@ -51,7 +50,7 @@ public:
      * @brief 设置 ROS 2 节点（需在 Start 前调用）
      * @param node  共享的 rclcpp 节点指针
      */
-    void SetNode(rclcpp::Node::SharedPtr node);
+    void SetNode(std::shared_ptr<rclcpp::Node> node);
 
     void Start();
 

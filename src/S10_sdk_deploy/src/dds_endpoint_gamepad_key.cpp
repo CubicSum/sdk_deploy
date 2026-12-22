@@ -8,11 +8,11 @@
  * @copyright Copyright (c) 2026  DeepRobotics
  */
 
-#include "hardware/dds_endpoints.hpp"
+#include "hardware/dds_endpoints_detail.hpp"
 
 namespace s10_dds {
 
-SubscriptionOf<std_msgs::msg::String> MakeGamepadKeySubscription(
+Subscription MakeGamepadKeySubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, GamepadKeyCallback callback) {
 #ifdef S10_DDS_GENERIC_ENDPOINTS
     return MakeSubscription<std_msgs::msg::String>(node, "/GAMEPAD_KEY", "std_msgs/msg/String", qos, std::move(callback));

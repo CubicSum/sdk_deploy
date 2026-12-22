@@ -11,6 +11,8 @@
 #include "hardware/dds_interface.hpp"
 #include "hardware/dds_endpoints.hpp"
 
+#include <rclcpp/time.hpp>  // rclcpp::Time
+
 #include <cstring>
 #include <functional>
 #include <iostream>
@@ -34,7 +36,7 @@ void DdsInterface::ResetPositionOffset() {
     while (!IsDataUpdatedFinished()) {
         ++cnt;
         this->RefreshRobotData();
-        rclcpp::spin_some(this->get_node());
+        s10_dds::SpinSome(this->get_node());
         current_joint_pos = this->GetJointPosition();
 
         for (int i = 0; i < dof_num_; ++i) {
@@ -158,7 +160,7 @@ void DdsInterface::ResetJointError() {
             msg.data.joints_data[i].control_word = control_word[j];
         }
         std::cout << "ResetJointError publish!! \n" << std::endl;
-        s10_dds::Publish(joint_cmd_pub_, msg);
+        s10_dds::PublishJointsCmd(joint_cmd_pub_, msg);
         usleep(10 * 1000);
     }
 }
@@ -177,7 +179,7 @@ void DdsInterface::SetJointCommand(Eigen::Matrix<float, Eigen::Dynamic, 5> input
         msg.data.joints_data[i].control_word = kIndexMotorControl;
     }
     std::cout << "SetJointCommand publish!! \n" << std::endl;
-    s10_dds::Publish(joint_cmd_pub_, msg);
+    s10_dds::PublishJointsCmd(joint_cmd_pub_, msg);
 }
 
 VecXf DdsInterface::GetMotorTemperture() {

@@ -5,7 +5,7 @@
  * @version 1.0
  * @date 2026-12-22
  *
- * @copyright Copyright (c) 2026  DeepRobotics
+ * @copyright Copyright (c) 2026 DeepRobotics
  *
  */
 
@@ -15,13 +15,7 @@
 #include <memory>
 #include <utility>
 
-#include "rclcpp/node.hpp"
-#include "rclcpp/publisher.hpp"
-#include "rclcpp/subscription.hpp"
 #include "rclcpp/qos.hpp"
-#ifdef S10_DDS_GENERIC_ENDPOINTS
-#include "rclcpp/serialization.hpp"
-#endif
 
 #include "drdds/msg/battery_data.hpp"
 #include "drdds/msg/imu_data.hpp"
@@ -30,6 +24,13 @@
 #include "drdds/msg/steer.hpp"
 #include "std_msgs/msg/string.hpp"
 
+// The headers of rclcpp which declare the node, the publisher and the
+// subscription take seconds to parse. The six files with the endpoints include
+// them (see dds_endpoints_detail.hpp); nothing else does: every endpoint of a
+// node is a PublisherBase or a SubscriptionBase of rclcpp, and the interfaces
+// hold theirs through these two classes, declared ahead, and get them from the
+// factories below.
+//
 // Creating a publisher or a subscription of a message type makes the compiler
 // instantiate the rclcpp templates for that type, which takes several seconds
 // per topic. Each factory below lives in its own translation unit so that the
@@ -47,32 +48,18 @@
 //   it. Topic names, type names and QoS are the same. What is not there: a
 //   subscription without a type cannot use the intra-process communication of
 //   rclcpp, which this SDK does not enable.
+namespace rclcpp {
+class Node;
+class PublisherBase;
+class SubscriptionBase;
+}  // namespace rclcpp
+
 namespace s10_dds {
 
-#ifdef S10_DDS_GENERIC_ENDPOINTS
-template <typename Message>
-using SubscriptionOf = rclcpp::GenericSubscription::SharedPtr;
-template <typename Message>
-using PublisherOf = rclcpp::GenericPublisher::SharedPtr;
-#else
-template <typename Message>
-using SubscriptionOf = typename rclcpp::Subscription<Message>::SharedPtr;
-template <typename Message>
-using PublisherOf = typename rclcpp::Publisher<Message>::SharedPtr;
-#endif
-
-/// Publishes a message through the publisher of its topic, whatever its form.
-template <typename Message, typename Publisher>
-void Publish(const Publisher& publisher, const Message& message) {
-#ifdef S10_DDS_GENERIC_ENDPOINTS
-    rclcpp::Serialization<Message> serialization;
-    rclcpp::SerializedMessage serialized;
-    serialization.serialize_message(&message, &serialized);
-    publisher->publish(serialized);
-#else
-    publisher->publish(message);
-#endif
-}
+/// A publisher of the node, whatever the type of its topic.
+using Publisher = std::shared_ptr<rclcpp::PublisherBase>;
+/// A subscription of the node, whatever the type of its topic.
+using Subscription = std::shared_ptr<rclcpp::SubscriptionBase>;
 
 using JointsDataCallback = std::function<void(drdds::msg::JointsData::SharedPtr)>;
 using ImuDataCallback = std::function<void(drdds::msg::ImuData::SharedPtr)>;
@@ -81,45 +68,38 @@ using SteerCallback = std::function<void(drdds::msg::Steer::SharedPtr)>;
 using GamepadKeyCallback = std::function<void(std_msgs::msg::String::SharedPtr)>;
 
 /// Publisher of /JOINTS_CMD (DdsInterface).
-PublisherOf<drdds::msg::JointsDataCmd> MakeJointsCmdPublisher(rclcpp::Node& node, const rclcpp::QoS& qos);
+Publisher MakeJointsCmdPublisher(rclcpp::Node& node, const rclcpp::QoS& qos);
 
 /// Subscription to /JOINTS_DATA (DdsInterface).
-SubscriptionOf<drdds::msg::JointsData> MakeJointsDataSubscription(
+Subscription MakeJointsDataSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, JointsDataCallback callback);
 
 /// Subscription to /IMU_DATA (DdsInterface).
-SubscriptionOf<drdds::msg::ImuData> MakeImuDataSubscription(
+Subscription MakeImuDataSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, ImuDataCallback callback);
 
 /// Subscription to /BATTERY_DATA (DdsInterface).
-SubscriptionOf<drdds::msg::BatteryData> MakeBatteryDataSubscription(
+Subscription MakeBatteryDataSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, BatteryDataCallback callback);
 
 /// Subscription to /STEER (DdsCommandInterface).
-SubscriptionOf<drdds::msg::Steer> MakeSteerSubscription(
+Subscription MakeSteerSubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, SteerCallback callback);
 
 /// Subscription to /GAMEPAD_KEY (DdsCommandInterface).
-SubscriptionOf<std_msgs::msg::String> MakeGamepadKeySubscription(
+Subscription MakeGamepadKeySubscription(
     rclcpp::Node& node, const rclcpp::QoS& qos, GamepadKeyCallback callback);
 
-#ifdef S10_DDS_GENERIC_ENDPOINTS
+/// Lets the node take one message of each of its subscriptions, as
+/// rclcpp::spin_some() does. Defined with the endpoints, so that the code
+/// which waits for data does not parse rclcpp for it.
+void SpinSome(const std::shared_ptr<rclcpp::Node>& node);
 
-/// Makes the subscription of a topic through the untyped subscription of
-/// rclcpp: the message is deserialized into its type and given to the callback.
-template <typename Message, typename Callback>
-SubscriptionOf<Message> MakeSubscription(
-    rclcpp::Node& node, const char* topic, const char* type,
-    const rclcpp::QoS& qos, Callback&& callback) {
-    return node.create_generic_subscription(
-        topic, type, qos,
-        [callback = std::forward<Callback>(callback)](std::unique_ptr<rclcpp::SerializedMessage> message) {
-            auto typed = std::make_shared<Message>();
-            rclcpp::Serialization<Message>().deserialize_message(message.get(), typed.get());
-            callback(typed);
-        });
-}
-
-#endif
+/// Publishes a JointsDataCmd through the publisher of /JOINTS_CMD. It is
+/// defined where that publisher is made, so that the code which sends the
+/// command does not instantiate the templates of rclcpp for it.
+void PublishJointsCmd(
+    const Publisher& publisher,
+    const drdds::msg::JointsDataCmd& message);
 
 }  // namespace s10_dds
