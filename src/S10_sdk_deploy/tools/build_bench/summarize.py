@@ -19,7 +19,7 @@ def numbers(rows, column):
     for row in rows:
         try:
             values.append(float(row[column]))
-        except (KeyError, ValueError):
+        except (KeyError, TypeError, ValueError):
             continue
     return values
 
@@ -81,14 +81,15 @@ def main() -> None:
         if not group:
             continue
         last = group[-1]
-        rebuilt = [step for step in last.get("recompiled", "").split(";") if step]
-        print(f"- {mode} (`{last['tag']}` round {last['round']}, B = {last['inc_total']} s): "
+        # rows of the traced rounds have fewer columns than the measured ones
+        rebuilt = [step for step in (last.get("recompiled") or "").split(";") if step]
+        print(f"- {mode} (`{last['tag']}` round {last['round']}, B = {last.get('inc_total')} s): "
               f"{len(rebuilt)} build steps")
         for step in rebuilt:
             print(f"  - `{step}`")
 
-    probes = [row for row in rows if "PROBE_FAILED" in row.get("gains_probe", "") or
-              "MISMATCH" in row.get("gains_probe", "")]
+    probes = [row for row in rows if "PROBE_FAILED" in (row.get("gains_probe") or "") or
+              "MISMATCH" in (row.get("gains_probe") or "")]
     print()
     if probes:
         print(f"## Gains probe: FAILED in {len(probes)} round(s)")
