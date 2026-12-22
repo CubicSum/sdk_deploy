@@ -15,10 +15,14 @@
 #   SKIP_TRACE set to 1 to skip the traced rounds
 #   QUICK      set to 1 to build the candidate only (one traced and one measured
 #              round, no baseline): a fast look at a change while iterating
+#   VARIANT_ARGS  with QUICK: extra CMake arguments of an experiment (for
+#              example "-DS10_PCH=OFF"); the candidate is measured once more
+#              with them, under the tag "variant"
 
 set -euo pipefail
 
 QUICK=${QUICK:-0}
+VARIANT_ARGS=${VARIANT_ARGS:-}
 : "${CAND_SRC:?set CAND_SRC to a directory containing drdds/ and S10_sdk_deploy/ of the candidate}"
 if [ "$QUICK" != 1 ]; then
     : "${BASE_SRC:?set BASE_SRC to a directory containing drdds/ and S10_sdk_deploy/ of the baseline}"
@@ -38,6 +42,26 @@ trees() {
         echo "candidate:$CAND_SRC"
     else
         echo "baseline:$BASE_SRC" "candidate:$CAND_SRC"
+    fi
+}
+
+# The diagnostics of a traced round whose workspace is still there: the 40
+# slowest calls, the timeline, and where the compiler spends its time in the
+# slowest compiles.
+trace_reports() {
+    local tag=$1 f
+    for f in "$OUT/logs/${tag}_r1_full_cc.log" "$OUT/logs/${tag}_r1_inc_cc.log"; do
+        [ -f "$f" ] || continue
+        sort -t "$(printf '\t')" -k2,2nr "$f" | sed -n '1,40p' > "${f%.log}_top.txt"
+        python3 "$BENCH_DIR/timeline.py" < "$f" > "${f%.log}_timeline.txt"
+    done
+    if [ -f "$OUT/logs/${tag}_r1_full_cc.log" ]; then
+        "$BENCH_DIR/gcc_report.sh" "$OUT/ws_${tag}_r1/build/drdds" "$OUT/logs/${tag}_r1_full_cc.log" \
+            s10_dds_interfaces.dir/cmake_pch s10_control_core.dir/cmake_pch \
+            s10_dds_interfaces.dir/Unity s10_control_core.dir/Unity \
+            drdds__rosidl_typesupport_introspection_cpp.dir \
+            > "$OUT/logs/${tag}_r1_gcc_time.txt" 2>&1 \
+            || echo "==> the compiler time report of $tag failed (rc=$?); continuing" >&2
     fi
 }
 
@@ -76,21 +100,13 @@ if [ "${SKIP_TRACE:-0}" != 1 ]; then
         bash "$BENCH_DIR/bench.sh" --src "${tree#*:}" --mode "$mode" --tag "trace_$mode" --rounds 1 --trace \
             --keep --out "$OUT" || echo "==> traced round for $mode failed (rc=$?); continuing"
     done
-    for f in "$OUT"/logs/trace_*_cc.log; do
-        [ -f "$f" ] || continue
-        sort -t "$(printf '\t')" -k2,2nr "$f" | sed -n '1,40p' > "${f%.log}_top.txt"
-        python3 "$BENCH_DIR/timeline.py" < "$f" > "${f%.log}_timeline.txt"
+    for tree in $(trees); do
+        trace_reports "trace_${tree%%:*}"
     done
     # what the batched generation of the candidate printed: the wall time of
     # every generator, from colcon's logs of the traced rounds
     grep -rH "\[rosidl_batch\]" "$OUT"/logs --include='*.log' > "$OUT/logs/rosidl_batch.txt" 2>/dev/null \
         || echo "(no [rosidl_batch] line in the build logs)" > "$OUT/logs/rosidl_batch.txt"
-    # where GCC spends its time in the slowest compiles of the candidate
-    "$BENCH_DIR/gcc_report.sh" "$OUT/ws_trace_candidate_r1/build/drdds" \
-        "$OUT/logs/trace_candidate_r1_full_cc.log" \
-        cmake_pch.hxx.gch s10_dds_interfaces.dir s10_control_core.dir drdds__rosidl_typesupport_introspection_cpp.dir \
-        > "$OUT/logs/trace_candidate_r1_gcc_time.txt" 2>&1 \
-        || echo "==> the compiler time report failed (rc=$?); continuing" >&2
     if [ "$QUICK" != 1 ]; then
         "$BENCH_DIR/compare_generated.sh" \
             "$OUT/ws_trace_baseline_r1" "$OUT/ws_trace_candidate_r1" > "$OUT/logs/compare_generated.txt" \
@@ -107,6 +123,22 @@ fi
 if [ "$QUICK" = 1 ]; then
     bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag candidate_r1 --rounds 1 \
         "${job_args[@]}" --out "$OUT"
+    # An experiment with a switch of the build, when the commit message asks
+    # for it (VARIANT_ARGS="-DS10_PCH=OFF"): measured like the candidate, kept
+    # apart from it by its tag.
+    if [ -n "${VARIANT_ARGS:-}" ]; then
+        variant_args=()
+        for arg in $VARIANT_ARGS; do
+            variant_args+=(--cmake-arg "$arg")
+        done
+        echo "==> experiment: $VARIANT_ARGS"
+        bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag trace_variant --rounds 1 --trace \
+            --keep --out "$OUT" "${variant_args[@]}" || echo "==> traced experiment failed (rc=$?); continuing"
+        trace_reports trace_variant
+        rm -rf "$OUT"/ws_trace_variant_r1
+        bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag variant_r1 --rounds 1 \
+            "${job_args[@]}" --out "$OUT" "${variant_args[@]}"
+    fi
 else
     for round in $(seq 1 "$ROUNDS"); do
         if [ $((round % 2)) = 1 ]; then

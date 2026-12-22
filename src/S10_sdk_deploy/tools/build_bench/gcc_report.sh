@@ -28,9 +28,26 @@ for pattern in "$@"; do
     read -r -a argv <<< "$line"
     report=$("${argv[@]}" -ftime-report -o /dev/null 2>&1)
     printf '%s\n' "$report" | awk '
+        # GCC 9 and later print a table:
+        #   phase parser    0.40 ( 60%)   0.02 ( 50%)   0.42 ( 52%)   12345 kB ( 40%)
+        # the third number is the wall time; the columns are usr, sys, wall, ggc
+        /^[A-Za-z]/ && !/^Time variable/ {
+            n = 0; wall = ""; label = ""
+            for (i = 1; i <= NF; i++) {
+                if ($i ~ /^[0-9]+\.[0-9]+$/ && i < NF &&
+                    ($(i + 1) ~ /%/ || ($(i + 1) == "(" && i + 2 <= NF && $(i + 2) ~ /%/))) {
+                    n++
+                    if (n == 3) wall = $i
+                    i += ($(i + 1) == "(") ? 2 : 1
+                } else if (n == 0) {
+                    label = label (label == "" ? "" : " ") $i
+                }
+            }
+            if (wall != "") printf "%8.2f  %s\n", wall, label
+            next
+        }
+        # older compilers: "  parser   :   0.40 ( 60%) usr   0.02 sys   0.42 ( 52%) wall  ..."
         / wall / {
-            # the seconds of wall time: the last number before the word "wall"
-            # ("0.42 ( 52%) wall" has a space inside the parentheses at times)
             value = ""
             for (i = 1; i <= NF; i++) if ($i == "wall") {
                 for (j = i - 1; j > 0; j--) if ($j ~ /^[0-9]+\.[0-9]+$/) { value = $j; break }
@@ -38,9 +55,8 @@ for pattern in "$@"; do
             label = $0
             sub(/^[ ]*/, "", label)
             sub(/:.*/, "", label)
-            if (value == "") next
-            if (label ~ /^Total/) { printf "   %8s s in total\n", value; next }
-            if (label !~ /^time in/) printf "%8.2f  %s\n", value, label
-        }' | sort -rn | head -26
+            if (value != "" && label !~ /^time in/) printf "%8.2f  %s\n", value, label
+        }
+        /rror/ { print "   compiler: " $0 }' | sort -rn | head -28
     echo
 done

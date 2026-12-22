@@ -1,9 +1,11 @@
-"""Summarise bench.sh results (TSV on stdin) as a Markdown table.
+"""Summarise bench.sh results (TSV on stdin) as Markdown tables.
 
-Reads the results.tsv written by bench.sh and prints, per mode, the full-build
-time A and the kp/kd incremental time B (min / median / max over all rounds
-that were measured without compiler tracing), and the candidate/baseline ratio
-against the bounty thresholds 0.20 x A and 0.10 x B.
+Reads the results.tsv written by bench.sh and prints, per tree (tag), the
+full-build time A and the kp/kd incremental time B (min / median / max over
+all rounds that were measured without compiler tracing) and the CPU time of
+the builds; then the candidate/baseline ratio against the bounty thresholds
+0.20 x A and 0.10 x B, and the same for every experiment (a tag that is
+neither baseline nor candidate, for example a build with a switch off).
 """
 
 import csv
@@ -30,70 +32,76 @@ def fmt(values):
     return "{:.2f} / {:.2f} / {:.2f}".format(min(values), statistics.median(values), max(values))
 
 
+def verdicts(name, base, cand, limit):
+    """Rows of the ratio table for one metric; base and cand are lists of seconds."""
+    if not base or not cand:
+        return
+    typical = statistics.median(cand) / statistics.median(base)
+    worst = max(cand) / min(base)
+    verdict = "PASS" if worst <= limit else ("PASS (median only)" if typical <= limit else "FAIL")
+    print(f"| {name} | {fmt(base)} | {fmt(cand)} | median {typical:.3f}, worst {worst:.3f} "
+          f"| <= {limit:.2f} | {verdict} |")
+
+
 def main() -> None:
     rows = [row for row in csv.DictReader(sys.stdin, delimiter="\t")]
     measured = [row for row in rows if row.get("trace") == "0"]
-    by_mode = {}
+    by_tag = {}
     for row in measured:
-        by_mode.setdefault(row["mode"], []).append(row)
+        by_tag.setdefault(row["tag"], []).append(row)
 
-    print("| mode | rounds | A: full build, s (min / median / max) | B: kp/kd rebuild, s | jobs |")
-    print("|---|---|---|---|---|")
-    for mode in ("baseline", "candidate"):
-        group = by_mode.get(mode, [])
-        jobs = group[0]["jobs"] if group else "n/a"
-        print(f"| {mode} | {len(group)} | {fmt(numbers(group, 'full_total'))} | "
-              f"{fmt(numbers(group, 'inc_total'))} | {jobs} |")
+    def of(prefix):
+        return [row for tag, group in by_tag.items() if tag.startswith(prefix) for row in group]
+
+    baseline = of("baseline")
+    candidate = of("candidate")
+    experiments = [(tag, group) for tag, group in by_tag.items()
+                   if not tag.startswith("baseline") and not tag.startswith("candidate")]
+
+    print("| tree | rounds | A: full build, s (min / median / max) | B: kp/kd rebuild, s | CPU of the full build, s | CPU of the kp/kd rebuild, s | jobs |")
+    print("|---|---|---|---|---|---|---|")
+    trees = [("baseline", baseline), ("candidate", candidate)] + experiments
+    for name, group in trees:
+        if not group:
+            continue
+        jobs = group[0]["jobs"]
+        print(f"| {name} | {len(group)} | {fmt(numbers(group, 'full_total'))} | "
+              f"{fmt(numbers(group, 'inc_total'))} | {fmt(numbers(group, 'full_cpu'))} | "
+              f"{fmt(numbers(group, 'inc_cpu'))} | {jobs} |")
 
     print()
-    print("| mode | package | full build, s | kp/kd rebuild, s |")
+    print("| tree | package | full build, s | kp/kd rebuild, s |")
     print("|---|---|---|---|")
     # results.tsv abbreviates two column names to keep the lines short
     columns = {"drdds": "drdds", "s10_control_core": "core", "s10_sdk_deploy": "s10"}
-    for mode in ("baseline", "candidate"):
-        group = by_mode.get(mode, [])
+    for name, group in trees:
         for package, column in columns.items():
-            print(f"| {mode} | {package} | {fmt(numbers(group, 'full_' + column))} | "
+            if not group:
+                continue
+            print(f"| {name} | {package} | {fmt(numbers(group, 'full_' + column))} | "
                   f"{fmt(numbers(group, 'inc_' + column))} |")
 
-    # how much work a build is, independent of the cores it ran on
     print()
-    print("| mode | CPU time of the full build, s (user + system) | CPU time of the kp/kd rebuild, s |")
-    print("|---|---|---|")
-    for mode in ("baseline", "candidate"):
-        group = by_mode.get(mode, [])
-        print(f"| {mode} | {fmt(numbers(group, 'full_cpu'))} | {fmt(numbers(group, 'inc_cpu'))} |")
-
-    print()
-    baseline = by_mode.get("baseline", [])
-    candidate = by_mode.get("candidate", [])
     if not baseline:
         print("_This run built the candidate only (commit message with [quick]); there is no baseline to compare with._")
-    if baseline and candidate:
-        print("| metric | baseline | candidate | candidate / baseline | limit | verdict |")
+    if baseline and (candidate or experiments):
+        print("| metric | baseline | this tree | ratio | limit | verdict |")
         print("|---|---|---|---|---|---|")
-        for name, column, limit in (("A: full build", "full_total", FULL_LIMIT),
-                                    ("B: kp/kd rebuild", "inc_total", INC_LIMIT)):
-            base = numbers(baseline, column)
-            cand = numbers(candidate, column)
-            if not base or not cand:
+        for name, group in [("candidate", candidate)] + experiments:
+            if not group:
                 continue
-            typical = statistics.median(cand) / statistics.median(base)
-            worst = max(cand) / min(base)
-            verdict = "PASS" if worst <= limit else ("PASS (median only)" if typical <= limit else "FAIL")
-            print(f"| {name} | {fmt(base)} | {fmt(cand)} | median {typical:.3f}, worst {worst:.3f} "
-                  f"| <= {limit:.2f} | {verdict} |")
+            verdicts(f"A: full build ({name})", numbers(baseline, "full_total"), numbers(group, "full_total"), FULL_LIMIT)
+            verdicts(f"B: kp/kd rebuild ({name})", numbers(baseline, "inc_total"), numbers(group, "inc_total"), INC_LIMIT)
 
     print()
     print("## Files rebuilt after the kp/kd change")
-    for mode in ("baseline", "candidate"):
-        group = by_mode.get(mode, [])
+    for name, group in trees:
         if not group:
             continue
         last = group[-1]
         # rows of the traced rounds have fewer columns than the measured ones
         rebuilt = [step for step in (last.get("recompiled") or "").split(";") if step]
-        print(f"- {mode} (`{last['tag']}` round {last['round']}, B = {last.get('inc_total')} s): "
+        print(f"- {name} (`{last['tag']}` round {last['round']}, B = {last.get('inc_total')} s): "
               f"{len(rebuilt)} build steps")
         for step in rebuilt:
             print(f"  - `{step}`")

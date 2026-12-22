@@ -46,6 +46,16 @@ jobs:
             src/S10_sdk_deploy
           sparse-checkout-cone-mode: true
 
+      # A commit message may name an experiment: "[args -DS10_PCH=OFF]" builds
+      # the candidate once more with these CMake arguments (only with [quick]).
+      - name: The experiment named in the commit message, if any
+        id: variant
+        run: |
+          message=$(git -C cand log -1 --format=%B)
+          args=$(printf '%s\n' "$message" | sed -n 's/.*\[args \(.*\)\].*/\1/p' | head -1)
+          echo "VARIANT_ARGS=$args" >> "$GITHUB_OUTPUT"
+          echo "experiment: '$args'"
+
       - name: Check out the baseline (upstream ${{ env.BASE_REF }})
         if: env.QUICK != '1'
         uses: actions/checkout@v4
@@ -67,6 +77,7 @@ jobs:
             -e OUT=/ws/bench-out \
             -e ROUNDS="$ROUNDS" \
             -e QUICK="$QUICK" \
+            -e VARIANT_ARGS="${{ steps.variant.outputs.VARIANT_ARGS }}" \
             ros:jazzy-ros-base \
             bash /ws/cand/src/S10_sdk_deploy/tools/build_bench/ci_run.sh 2>&1 | tee bench-output.log
 
