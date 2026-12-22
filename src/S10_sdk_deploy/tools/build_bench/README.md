@@ -40,7 +40,10 @@ what a comparison needs.
 Options: `--rounds N` (default 3), `--jobs N` to pin the parallel jobs for both
 trees (default: all CPUs, as colcon does), `--platform arm|x86` (default `arm`),
 `--trace` to log the start and wall time of every compiler and Python call,
-`--keep` to keep the workspaces. Results are appended to
+`--keep` to keep the workspaces, `--cmake-arg <argument>` (repeatable) to pass
+extra CMake arguments, for example `-DS10_PCH=OFF` or `-DS10_UNITY_BUILD=OFF`.
+With `--cmake-arg` the build command is no longer the official one: such a run
+is an experiment, not the bounty's measurement. Results are appended to
 `<out>/results.tsv`, logs go to `<out>/logs/`.
 `python3 tools/build_bench/timeline.py < <cc log>` turns a trace into the
 timeline of a build: what ran when, how much ran in parallel, and when nothing

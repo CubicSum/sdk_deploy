@@ -10,6 +10,11 @@
 # Usage:
 #   bench.sh --src <dir containing drdds/ and S10_sdk_deploy/> --mode baseline|candidate \
 #            --out <dir> [--tag NAME] [--rounds N] [--jobs N] [--platform arm|x86] [--trace] [--keep]
+#            [--cmake-arg <argument>]...
+#
+# --cmake-arg is for experiments with a switch of the build (for example
+# -DS10_PCH=OFF): the build command is then no longer the official one, so
+# such a run does not count as the bounty's measurement.
 #
 # The build command is the one from the SDK README plus an explicit package-level
 # parallelism, and it is identical for both modes:
@@ -28,6 +33,7 @@ die() { echo "bench.sh: $*" >&2; exit 1; }
 
 BENCH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SRC="" MODE="" OUT="" TAG="" ROUNDS=3 JOBS="" PLATFORM=arm TRACE=0 KEEP=0
+EXTRA_CMAKE=()
 ROS_DISTRO="${ROS_DISTRO:-jazzy}"
 
 while [ $# -gt 0 ]; do
@@ -41,6 +47,7 @@ while [ $# -gt 0 ]; do
         --platform) PLATFORM=$2; shift 2 ;;
         --trace) TRACE=1; shift ;;
         --keep) KEEP=1; shift ;;
+        --cmake-arg) EXTRA_CMAKE+=("$2"); shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
@@ -111,7 +118,7 @@ build_once() {
     if [ "$mode" = clean ]; then
         rm -rf build install log
     fi
-    local cmake_args=(-DBUILD_PLATFORM="$PLATFORM")
+    local cmake_args=(-DBUILD_PLATFORM="$PLATFORM" ${EXTRA_CMAKE[@]+"${EXTRA_CMAKE[@]}"})
     if [ "$TRACE" = 1 ]; then
         # Diagnostic round only: time every compiler and Python process of the
         # build (rosidl generators, ament scripts). No flag of the build changes.
@@ -203,7 +210,7 @@ if [ ! -f "$RESULTS" ]; then
 fi
 
 {
-    echo "tag=$TAG mode=$MODE src=$SRC rounds=$ROUNDS jobs=$JOBS (pinned=$JOBS_PINNED) platform=$PLATFORM ros=$ROS_DISTRO trace=$TRACE"
+    echo "tag=$TAG mode=$MODE src=$SRC rounds=$ROUNDS jobs=$JOBS (pinned=$JOBS_PINNED) platform=$PLATFORM ros=$ROS_DISTRO trace=$TRACE cmake-args=${EXTRA_CMAKE[*]+${EXTRA_CMAKE[*]}}"
     echo "kernel=$(uname -srm) gcc=$(g++ -dumpversion) cmake=$(cmake --version | head -1 | awk '{print $3}') colcon=$(colcon version-check 2>/dev/null | head -1 || true)"
 } | tee "$OUT/logs/${TAG}_environment.log"
 

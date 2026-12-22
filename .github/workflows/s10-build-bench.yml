@@ -107,7 +107,7 @@ jobs:
             echo
             echo "<details><summary>Results table, slowest compiler and Python calls, environment</summary>"
             echo
-            for f in bench-out/results.tsv bench-out/logs/rosidl_batch.txt bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
+            for f in bench-out/results.tsv bench-out/logs/rosidl_batch.txt bench-out/logs/trace_*_gcc_time.txt bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
               [ -f "$f" ] || continue
               echo "### $f"
               echo '```'
@@ -122,7 +122,7 @@ jobs:
         if: always()
         run: |
           cat bench-output.log 2>/dev/null || true
-          for f in bench-out/results.tsv bench-out/logs/compare_generated.txt bench-out/logs/rosidl_batch.txt bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
+          for f in bench-out/results.tsv bench-out/logs/compare_generated.txt bench-out/logs/rosidl_batch.txt bench-out/logs/trace_*_gcc_time.txt bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
             [ -f "$f" ] || continue
             echo "===== $f ====="
             cat "$f"

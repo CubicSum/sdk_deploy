@@ -85,6 +85,12 @@ if [ "${SKIP_TRACE:-0}" != 1 ]; then
     # every generator, from colcon's logs of the traced rounds
     grep -rH "\[rosidl_batch\]" "$OUT"/logs --include='*.log' > "$OUT/logs/rosidl_batch.txt" 2>/dev/null \
         || echo "(no [rosidl_batch] line in the build logs)" > "$OUT/logs/rosidl_batch.txt"
+    # where GCC spends its time in the slowest compiles of the candidate
+    "$BENCH_DIR/gcc_report.sh" "$OUT/ws_trace_candidate_r1/build/drdds" \
+        "$OUT/logs/trace_candidate_r1_full_cc.log" \
+        cmake_pch.hxx.gch s10_dds_interfaces.dir s10_control_core.dir drdds__rosidl_typesupport_introspection_cpp.dir \
+        > "$OUT/logs/trace_candidate_r1_gcc_time.txt" 2>&1 \
+        || echo "==> the compiler time report failed (rc=$?); continuing" >&2
     if [ "$QUICK" != 1 ]; then
         "$BENCH_DIR/compare_generated.sh" \
             "$OUT/ws_trace_baseline_r1" "$OUT/ws_trace_candidate_r1" > "$OUT/logs/compare_generated.txt" \
