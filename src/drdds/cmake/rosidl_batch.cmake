@@ -29,15 +29,20 @@
 #   rosidl_generate_interfaces(${PROJECT_NAME} ...)
 #   rosidl_batch_end()
 #
-# rosidl_batch_end() also adds the target <package>_generated with everything
-# the generators produce. Code that only needs the headers can depend on it
-# and compile while the libraries are being built.
+# rosidl_batch_end() also runs the generators right away, while CMake
+# configures (ROSIDL_BATCH_AT_CONFIGURE, default ON), so that the build does
+# not start with them; when no interface file changed the script finds every
+# output up to date and exits. And it adds the target <package>_generated with
+# everything the generators produce: code that only needs the headers can
+# depend on it and compile while the libraries are being built.
 #
 # -DROSIDL_BATCH=OFF leaves the generator commands exactly as the stock build
 # registers them. The same happens on a system where the script does not pass
 # its self test: the commands are then registered where and how rosidl does it.
 
 option(ROSIDL_BATCH "Run the rosidl generators of this package in one process" ON)
+option(ROSIDL_BATCH_AT_CONFIGURE
+  "Run the generators while CMake configures the package, not first when it is built" ON)
 set(ROSIDL_BATCH_JOBS "" CACHE STRING
   "Generators rosidl_batch runs at the same time (default: as many as there are)")
 set(ROSIDL_BATCH_DEPENDENT_TARGETS "" CACHE STRING
@@ -69,13 +74,23 @@ function(_rosidl_batch_record script outputs argv_json comment)
   _rosidl_batch_json_string(_j_script "${script}")
   _rosidl_batch_json_string(_j_comment "${comment}")
   _rosidl_batch_json_string(_j_dir "${CMAKE_CURRENT_BINARY_DIR}")
+  # the files the generator produces, so that the batch can tell whether
+  # they are up to date when it runs while CMake configures
+  set(_j_outputs "")
+  foreach(_output IN LISTS outputs)
+    if(NOT _j_outputs STREQUAL "")
+      string(APPEND _j_outputs ",")
+    endif()
+    _rosidl_batch_json_string(_j_output "${_output}")
+    string(APPEND _j_outputs "${_j_output}")
+  endforeach()
   set(_commands "${_rosidl_batch_dir}/rosidl_batch__commands.json")
   if(_count EQUAL 1)
     file(WRITE "${_commands}" "[\n")
   else()
     file(APPEND "${_commands}" ",\n")
   endif()
-  file(APPEND "${_commands}" "{\"script\": ${_j_script}, \"args\": [${argv_json}], \"comment\": ${_j_comment}, \"directory\": ${_j_dir}}")
+  file(APPEND "${_commands}" "{\"script\": ${_j_script}, \"args\": [${argv_json}], \"comment\": ${_j_comment}, \"directory\": ${_j_dir}, \"outputs\": [${_j_outputs}]}")
 
   set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_OUTPUTS "${outputs}")
   set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_DEPENDS "${script}")
@@ -299,6 +314,36 @@ function(rosidl_batch_end)
         add_dependencies(${_target} ${_rosidl_batch_package}_generated)
       endif()
     endforeach()
+  endif()
+
+  # Run the generators now, while CMake configures. Nothing else happens at
+  # that time, and the build would otherwise start with them: the files with
+  # a rclcpp endpoint can begin as soon as the precompiled header exists
+  # instead of after the generators. On a rebuild where no interface file
+  # changed the script finds every output up to date and exits. The rule
+  # above stays: it runs the generators again when an interface file changes
+  # without CMake being run again.
+  if(ROSIDL_BATCH_AT_CONFIGURE)
+    set(_inputs "${_rosidl_batch_dir}/rosidl_batch__inputs.txt")
+    list(JOIN _depends "\n" _inputs_text)
+    file(WRITE "${_inputs}" "${_inputs_text}\n")
+    execute_process(
+      COMMAND "${Python3_EXECUTABLE}" "${_script}"
+        --commands "${_commands}"
+        --package "${_rosidl_batch_package}"
+        ${_jobs}
+        --inputs "${_inputs}"
+      RESULT_VARIABLE _result
+      OUTPUT_VARIABLE _output
+      ERROR_VARIABLE _error)
+    if(NOT _result EQUAL 0)
+      message(WARNING
+        "${_rosidl_batch_package}: the generators did not run while configuring; they run when the package is built:\n${_error}")
+    else()
+      string(STRIP "${_output}" _output)
+      string(REGEX REPLACE "\n" "; " _output "${_output}")
+      message(STATUS "${_rosidl_batch_package}: generated while configuring: ${_output}")
+    endif()
   endif()
 
   message(STATUS "${_rosidl_batch_package}: rosidl_batch runs ${_count} generators in one process")

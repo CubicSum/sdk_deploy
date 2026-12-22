@@ -31,6 +31,11 @@ files and the imported modules. When a generator does not succeed in-process,
 the worker runs it again in a fresh interpreter, exactly as the stock build
 would. No generator is skipped and nothing is generated differently.
 
+The batch runs twice at most: once while CMake configures the package (so
+that the build does not start with the generators) and once by the build rule
+when an interface file changed without CMake being run again. With --inputs
+the script exits at once when every output is newer than every input.
+
 --self-test exits with 0 when the generators can be run this way on this system.
 """
 
@@ -132,6 +137,34 @@ def parse_once(paths):
     return len(cache)
 
 
+def up_to_date(commands, inputs_file):
+    """True when every output exists and is newer than every input.
+
+    Used when the generators run while CMake configures: on a rebuild where
+    no interface file changed, nothing is generated again."""
+    try:
+        with open(inputs_file, "r", encoding="utf-8") as f:
+            inputs = [line.rstrip("\n") for line in f if line.strip()]
+    except OSError:
+        return False
+    newest = 0.0
+    for path in inputs:
+        try:
+            newest = max(newest, os.path.getmtime(path))
+        except OSError:
+            pass
+    if not newest:
+        return False
+    for command in commands:
+        for output in command.get("outputs", []):
+            try:
+                if os.path.getmtime(output) < newest:
+                    return False
+            except OSError:
+                return False
+    return True
+
+
 def run_generator(command):
     """In a forked child: run one generator script. Never returns."""
     script = command["script"]
@@ -219,6 +252,9 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=0,
                         help="generators running at the same time (default: one per generator)")
     parser.add_argument("--self-test", action="store_true", help="exit 0 when the generators can be run this way")
+    parser.add_argument("--inputs",
+                        help="file with one input of the generated code per line: with it, nothing is "
+                             "generated when every output is newer than all of them")
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -233,6 +269,9 @@ def main(argv=None):
                   file=sys.stderr)
             return 1
     if not commands:
+        return 0
+    if args.inputs and up_to_date(commands, args.inputs):
+        print("[rosidl_batch] {}: the generated files are up to date".format(args.package), flush=True)
         return 0
 
     parsed = parse_once(idl_files(commands))
