@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# CMake wrapper that "bench.sh --trace" puts first in PATH: a run that
+# configures a package (its last argument is the source directory) also
+# writes a profile of where its time goes into the directory it runs in, which
+# is the build directory of the package. Every other call passes through.
+
+real_cmake=$(command -v -p cmake || echo /usr/bin/cmake)
+for arg in "$@"; do
+    if [ -d "$arg" ]; then
+        exec "$real_cmake" --profiling-format=google-trace --profiling-output="$PWD/cmake-profile.json" "$@"
+    fi
+done
+exec "$real_cmake" "$@"

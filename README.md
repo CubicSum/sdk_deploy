@@ -9,7 +9,7 @@ This repository contains the robotics control SDK, currently supporting Lite3, M
 
  The repository is structured as follows:
 
-- `src/drdds`: The drdds communication format used by the SDK. The package also compiles the C++ code of the S10 SDK (the control core and its DDS interface layer, see `drdds/cmake/s10_libraries.cmake`), so that it is built together with the generated code and behind one precompiled header.
+- `src/drdds`: The drdds communication format used by the SDK. The package also compiles the DDS interface layer of the S10 SDK (see `drdds/cmake/s10_dds_interfaces.cmake`), so that it is built together with the generated code.
 
 ### 1.1. Lite3
 
@@ -37,7 +37,8 @@ For the M20S SDK deployment process, please refer to the [M20S SDK Deployment Gu
 
 ### 1.4. S10
 
-- `src/S10_sdk_deploy`: The source code for the S10 SDK deploy; its `drdds` neighbor compiles the two libraries of the SDK's C++ code.
+- `src/s10_control_core`: Compiles the control core of the S10 SDK (the state machine, the inputs and the policy) into a library. It does not depend on `drdds`, so the two packages build at the same time.
+- `src/S10_sdk_deploy`: The source code for the S10 SDK deploy; it keeps the entry point and the link, the libraries of the SDK's C++ code come from `s10_control_core` and `drdds`.
 
 For the S10 SDK deployment process, please refer to the [S10 SDK Deployment Guide](src/S10_sdk_deploy/README.md).
 
@@ -54,7 +55,7 @@ See the [Contributors](Contributors.md) page for a list of contributors.
 
 仓库结构如下：
 
-- `src/drdds`：SDK使用的drdds通信格式。这个包同时编译 S10 SDK 的 C++ 代码（控制核心和 DDS 接口层，见 `drdds/cmake/s10_libraries.cmake`），与生成的代码一起构建，并共用一个预编译头。
+- `src/drdds`：SDK使用的drdds通信格式。这个包同时编译 S10 SDK 的 DDS 接口层（见 `drdds/cmake/s10_dds_interfaces.cmake`），与生成的代码一起构建。
 
 ### 3.1. Lite3
 
@@ -78,7 +79,8 @@ M20S SDK部署流程请查看[M20S SDK部署说明](src/M20S_sdk_deploy/README.m
 
 ### 3.4. S10
 
-- `src/S10_sdk_deploy`：S10 SDK部署的源代码；SDK 的 C++ 代码由旁边的 `drdds` 包编译成两个库。
+- `src/s10_control_core`：把 S10 SDK 的控制核心（状态机、输入和策略）编译成一个库；它不依赖 `drdds`，所以两个包同时构建。
+- `src/S10_sdk_deploy`：S10 SDK部署的源代码；它只保留入口和链接，SDK 的 C++ 代码由 `s10_control_core` 和 `drdds` 两个包编译成库。
 
 S10 SDK部署流程请查看[S10 SDK部署说明](src/S10_sdk_deploy/README.md)。
 

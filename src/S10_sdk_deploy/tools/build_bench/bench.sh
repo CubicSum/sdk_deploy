@@ -128,10 +128,13 @@ build_once() {
     fi
     local t0 t1 rc=0 log="$OUT/logs/${TAG}_${label}.log"
     state "$TAG $label before"
+    local path="$PATH"
     if [ "$TRACE" = 1 ]; then
         # The include order of the generated C code follows the interpreter's
         # hash seed; fixing it makes the generated files of two builds comparable.
         export PYTHONHASHSEED=0
+        # Where the time of configuring goes: see wrap/cmake.
+        PATH="$BENCH_DIR/wrap:$PATH"
     fi
     t0=$(now)
     # CPU time (user + system of colcon and every child: compilers, Python, ld)
@@ -144,6 +147,7 @@ build_once() {
             --parallel-workers "$JOBS" > "$log" 2>&1; } 2> "$cpu_file" || rc=$?
     t1=$(now)
     state "$TAG $label after"
+    PATH="$path"
     unset PYTHONHASHSEED
     read -r cpu_real cpu_user cpu_sys < "$cpu_file" || true
     awk -v u="${cpu_user:-0}" -v s="${cpu_sys:-0}" -v r="${cpu_real:-0}" \
@@ -220,7 +224,7 @@ for round in $(seq 1 "$ROUNDS"); do
     ws="$OUT/ws_${TAG}_r${round}"
     rm -rf "$ws"
     mkdir -p "$ws/src"
-    # every package of the tree (drdds and s10_sdk_deploy), without any build products
+    # every package of the tree (drdds, s10_control_core when there is one, s10_sdk_deploy), without any build products
     for pkg in "$SRC"/*/; do
         name=$(basename "$pkg")
         cp -a "$pkg" "$ws/src/"

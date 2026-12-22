@@ -58,12 +58,23 @@ trace_reports() {
     done
     if [ -f "$OUT/logs/${tag}_r1_full_cc.log" ]; then
         "$BENCH_DIR/gcc_report.sh" "$OUT/ws_${tag}_r1/build/drdds" "$OUT/logs/${tag}_r1_full_cc.log" \
-            s10_dds_interfaces.dir/cmake_pch s10_control_core.dir/cmake_pch \
-            s10_dds_interfaces.dir/Unity s10_control_core.dir/Unity \
-            drdds__rosidl_typesupport_introspection_cpp.dir \
+            s10_dds_interfaces.dir/Unity drdds__rosidl_typesupport_introspection_cpp.dir \
             > "$OUT/logs/${tag}_r1_gcc_time.txt" 2>&1 \
             || echo "==> the compiler time report of $tag failed (rc=$?); continuing" >&2
+        if [ -d "$OUT/ws_${tag}_r1/build/s10_control_core" ]; then
+            "$BENCH_DIR/gcc_report.sh" "$OUT/ws_${tag}_r1/build/s10_control_core" "$OUT/logs/${tag}_r1_full_cc.log" \
+                cmake_pch.hxx.gch s10_control_core.dir/Unity \
+                >> "$OUT/logs/${tag}_r1_gcc_time.txt" 2>&1 \
+                || echo "==> the compiler time report of the control core failed (rc=$?); continuing" >&2
+        fi
     fi
+    # where the time of configuring each package went
+    for profile in "$OUT"/ws_${tag}_r1/build/*/cmake-profile.json; do
+        [ -f "$profile" ] || continue
+        pkg=$(basename "$(dirname "$(dirname "$profile")")")
+        python3 "$BENCH_DIR/cmake_profile.py" < "$profile" > "$OUT/logs/${tag}_r1_cmake_profile_${pkg}.txt" 2>&1 \
+            || echo "==> reading the CMake profile of $pkg failed; continuing" >&2
+    done
 }
 
 # ---- 1. dependencies ---------------------------------------------------------

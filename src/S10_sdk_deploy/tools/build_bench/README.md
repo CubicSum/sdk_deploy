@@ -39,7 +39,8 @@ what a comparison needs.
 
 Options: `--rounds N` (default 3), `--jobs N` to pin the parallel jobs for both
 trees (default: all CPUs, as colcon does), `--platform arm|x86` (default `arm`),
-`--trace` to log the start and wall time of every compiler and Python call,
+`--trace` to log the start and wall time of every compiler and Python call and
+to have CMake write a profile of its configure run (`build/<package>/cmake-profile.json`),
 `--keep` to keep the workspaces, `--cmake-arg <argument>` (repeatable) to pass
 extra CMake arguments, for example `-DS10_PCH=OFF` or `-DS10_UNITY_BUILD=OFF`.
 With `--cmake-arg` the build command is no longer the official one: such a run
@@ -47,7 +48,9 @@ is an experiment, not the bounty's measurement. Results are appended to
 `<out>/results.tsv`, logs go to `<out>/logs/`.
 `python3 tools/build_bench/timeline.py < <cc log>` turns a trace into the
 timeline of a build: what ran when, how much ran in parallel, and when nothing
-timed was running.
+timed was running. `python3 tools/build_bench/cmake_profile.py <
+build/drdds/cmake-profile.json` shows which CMake calls took the time of
+configuring.
 
 Run the same options for the baseline and the candidate tree, and run neither
 with a warm compiler cache: `ccache` in `PATH` is reported with a warning.
@@ -75,7 +78,7 @@ one traced and one measured round: a look at a change in a few minutes. When
 `QUICK=1` and `VARIANT_ARGS` is set (the workflow takes it from a tag
 `[args -DS10_PCH=OFF]` in the commit message), the candidate is measured once
 more with these CMake arguments, under the tree `variant1_r1`; experiments
-are separated by `;` (`[args -DS10_PCH_RCLCPP=OFF;-DS10_PCH=OFF]` →
+are separated by `;` (`[args -DS10_PCH=OFF;-DS10_ENDPOINT_BATCH_SIZE=2]` →
 `variant1_r1`, `variant2_r1`).
 
 Container and cloud timings are not S10 timings. They show whether the build

@@ -25,9 +25,25 @@ for pattern in "$@"; do
     fi
     echo "== $pattern"
     echo "   $(printf '%s' "$line" | sed -E 's/ -(I|isystem|D|include) [^ ]+//g; s/ -Winvalid-pch -fpch-preinclude//' | cut -c1-500)"
+    # The compile as it was run, but writing nothing: without the dependency
+    # file and with the object going to /dev/null (the last -o wins)
     read -r -a argv <<< "$line"
-    report=$("${argv[@]}" -ftime-report -o /dev/null 2>&1)
-    printf '%s\n' "$report" | awk '
+    args=()
+    skip=0
+    for arg in "${argv[@]}"; do
+        case "$arg" in
+            -MD|-MMD|-MP) continue ;;
+            -o|-MF|-MT|-MQ) skip=1; continue ;;
+        esac
+        if [ "$skip" = 1 ]; then
+            skip=0
+            continue
+        fi
+        args+=("$arg")
+    done
+    report=$("${args[@]}" -ftime-report -o /dev/null 2>&1)
+    rc=$?
+    passes=$(printf '%s\n' "$report" | awk '
         # GCC 9 and later print a table:
         #    phase parser    0.40 ( 60%)   0.02 ( 50%)   0.42 ( 52%)   12345 kB ( 40%)
         # the third number is the wall time; the columns are usr, sys, wall, ggc
@@ -61,6 +77,12 @@ for pattern in "$@"; do
             sub(/:.*/, "", label)
             if (value != "" && label !~ /^time in/) printf "%8.2f  %s\n", value, label
         }
-        /rror/ { print "   compiler: " $0 }' | sort -rn | head -28
+        /rror/ { print "   compiler: " $0 }' | sort -rn | head -28)
+    if [ -z "$passes" ]; then
+        # nothing was recognised: show what the compiler said
+        echo "   (no pass was recognised: the compiler exited with $rc after ${#report} characters)"
+        printf '%s\n' "$report" | head -12 | cut -c1-160 | sed 's/^/   | /'
+    fi
+    printf '%s\n' "$passes"
     echo
 done

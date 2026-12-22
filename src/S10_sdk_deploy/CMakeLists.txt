@@ -26,6 +26,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(s10_control_core REQUIRED)
 find_package(drdds REQUIRED)
 
 set(THIRD_PARTY ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
@@ -58,30 +59,30 @@ set(CMAKE_INSTALL_RPATH
   ../lib/onnxruntime/
 )
 
-# rl_deploy 用到的两个库（控制核心 s10_control_core 和 DDS 接口层 s10_dds_interfaces，见
-# ../drdds/cmake/s10_libraries.cmake）通常由 drdds 包编译：DDS 接口层只用到 drdds 生成的头文件，
-# 所以能和生成的代码同时编译；控制核心和它共用一个预编译头。
-# 安装的 drdds 不带这两个库时（例如上游的 drdds，或 -DDRDDS_WITH_S10_LIBRARIES=OFF），在这里编译。
+# rl_deploy 用到的两个库：
+# - 控制核心 s10_control_core（状态机、输入和策略）由包 s10_control_core 编译，见 ../s10_control_core；
+# - DDS 接口层 s10_dds_interfaces 通常由 drdds 包编译（../drdds/cmake/s10_dds_interfaces.cmake）：
+#   它只用到 drdds 生成的头文件，所以能和生成的代码同时编译。
+# 安装的 drdds 不带这一层时（例如上游的 drdds，或 -DDRDDS_WITH_S10_INTERFACES=OFF），在这里编译。
 set(_dds_interfaces "")
-set(_control_core "")
-if(DEFINED drdds_TARGETS)
+if(TARGET drdds::s10_dds_interfaces)
+  set(_dds_interfaces drdds::s10_dds_interfaces)
+elseif(DEFINED drdds_TARGETS)
   foreach(_target IN LISTS drdds_TARGETS)
     if(_target STREQUAL "s10_dds_interfaces" OR _target MATCHES "::s10_dds_interfaces$")
       set(_dds_interfaces "${_target}")
-    elseif(_target STREQUAL "s10_control_core" OR _target MATCHES "::s10_control_core$")
-      set(_control_core "${_target}")
     endif()
   endforeach()
 endif()
-if(_dds_interfaces STREQUAL "" OR _control_core STREQUAL "")
-  message(STATUS "s10_sdk_deploy: the S10 libraries are compiled here; the drdds package does not provide them")
+if(_dds_interfaces STREQUAL "")
+  message(STATUS "s10_sdk_deploy: the DDS interface layer is compiled here; the drdds package does not provide it")
   set(S10_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-  include("${CMAKE_CURRENT_SOURCE_DIR}/../drdds/cmake/s10_libraries.cmake")
+  include("${CMAKE_CURRENT_SOURCE_DIR}/../drdds/cmake/s10_dds_interfaces.cmake")
   set(_dds_interfaces s10_dds_interfaces)
-  set(_control_core s10_control_core)
 else()
-  message(STATUS "s10_sdk_deploy: the S10 libraries come from the drdds package (${_dds_interfaces}, ${_control_core})")
+  message(STATUS "s10_sdk_deploy: the DDS interface layer comes from the drdds package (${_dds_interfaces})")
 endif()
+set(_control_core s10_control_core::s10_control_core)
 
 # 策略 kp / kd 默认值放在独立的翻译单元和库里：调参时只需重编这一个文件再重新链接
 add_library(s10_policy_gains STATIC
