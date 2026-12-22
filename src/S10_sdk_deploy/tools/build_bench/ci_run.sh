@@ -66,6 +66,10 @@ if [ "${SKIP_TRACE:-0}" != 1 ]; then
         sort -t "$(printf '\t')" -k2,2nr "$f" | sed -n '1,40p' > "${f%.log}_top.txt"
         python3 "$BENCH_DIR/timeline.py" < "$f" > "${f%.log}_timeline.txt"
     done
+    # what the batched generation of the candidate printed: the wall time of
+    # every generator, from the build logs of the traced rounds
+    grep -H "\[rosidl_batch\]" "$OUT"/logs/*.log > "$OUT/logs/rosidl_batch.txt" 2>/dev/null \
+        || echo "(no [rosidl_batch] line in the build logs)" > "$OUT/logs/rosidl_batch.txt"
     "$BENCH_DIR/compare_generated.sh" \
         "$OUT/ws_trace_baseline_r1" "$OUT/ws_trace_candidate_r1" > "$OUT/logs/compare_generated.txt" \
         || echo "==> comparing the generated code failed (rc=$?); continuing" >&2

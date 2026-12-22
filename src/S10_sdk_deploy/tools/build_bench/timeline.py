@@ -33,7 +33,9 @@ def classify(command):
     program = words[0].rsplit("/", 1)[-1]
     if program.startswith("python"):
         script = words[1].rsplit("/", 1)[-1] if len(words) > 1 else "python"
-        if script.startswith(("rosidl_generator_", "rosidl_typesupport_")):
+        if script == "-m" and len(words) > 2:
+            script = "python -m " + words[2]
+        if script.startswith(("rosidl_generator_", "rosidl_typesupport_", "rosidl_batch")):
             return "G", script
         return "P", script
     if program in ("g++", "gcc", "c++", "cc", "aarch64-linux-gnu-g++", "aarch64-linux-gnu-gcc"):
@@ -47,6 +49,25 @@ def classify(command):
             return "S", target.rsplit("/", 1)[-1]
         return "D", target.rsplit("/", 1)[-1]
     return "O", program
+
+
+def target_of(command):
+    """The CMake target a compile or link belongs to, from its -o path."""
+    words = command.split()
+    for i, word in enumerate(words):
+        if i and words[i - 1] == "-o":
+            parts = word.split("/")
+            for j, part in enumerate(parts):
+                if part == "CMakeFiles" and j + 1 < len(parts):
+                    return parts[j + 1][:-4] if parts[j + 1].endswith(".dir") else parts[j + 1]
+            return parts[-1]
+    return "?"
+
+
+def signature(command):
+    """A Python call without its directory names, to group the calls that are alike."""
+    words = command.split()
+    return " ".join(w.rsplit("/", 1)[-1] if "/" in w else w for w in words[:7])[:120]
 
 
 def union_length(intervals):
@@ -72,15 +93,15 @@ def main():
         except ValueError:
             continue
         kind, label = classify(parts[2])
-        processes.append((start, start + elapsed, elapsed, kind, label))
+        processes.append((start, start + elapsed, elapsed, kind, label, parts[2]))
     if not processes:
         print("no timed processes in this log")
         return
 
     origin = min(p[0] for p in processes)
-    processes = [(s - origin, e - origin, d, k, l) for s, e, d, k, l in processes]
+    processes = [(s - origin, e - origin, d, k, l, c) for s, e, d, k, l, c in processes]
     span = max(p[1] for p in processes)
-    busy = union_length([(s, e) for s, e, _, _, _ in processes])
+    busy = union_length([(s, e) for s, e, *_ in processes])
 
     print(f"timed processes: {len(processes)}   span: {span:.1f} s   "
           f"some timed process running: {busy:.1f} s   none running: {span - busy:.1f} s")
@@ -127,8 +148,41 @@ def main():
     # the generators in the order they started: the serial chain of the build
     print()
     print("rosidl generators in order of start (start, wall):")
-    for start, _, elapsed, kind, label in sorted((p for p in processes if p[3] == "G"), key=lambda p: p[0]):
+    for start, _, elapsed, kind, label, _command in sorted((p for p in processes if p[3] == "G"), key=lambda p: p[0]):
         print(f"  {start:7.2f} s  {elapsed:5.2f} s  {label}")
+
+    # where the compile time goes: per CMake target, the sum of the wall time
+    # of its files says how much a precompiled header or fewer, bigger
+    # translation units can save there
+    per_target = collections.OrderedDict()
+    for start, _, elapsed, kind, _, command in processes:
+        if kind in ("C", "D", "S", "O") and " -c " in " " + command + " ":
+            files = per_target.setdefault(target_of(command), [])
+            files.append((elapsed, classify(command)[1]))
+    print()
+    print(f"compiles per target: {sum(len(f) for f in per_target.values())} files, "
+          f"{sum(e for f in per_target.values() for e, _ in f):.1f} s of compiler time")
+    print("| target | files | sum | average | longest |")
+    print("|---|---|---|---|---|")
+    for target, files in sorted(per_target.items(), key=lambda item: -sum(e for e, _ in item[1])):
+        total = sum(e for e, _ in files)
+        longest = max(files)
+        print(f"| {target} | {len(files)} | {total:.1f} s | {total / len(files):.2f} s | "
+              f"{longest[0]:.2f} s {longest[1]} |")
+
+    # the Python processes that are not generators (CMake queries, ament
+    # scripts): they run one after another while configuring
+    calls = collections.OrderedDict()
+    for start, _, elapsed, kind, _, command in processes:
+        if kind == "P":
+            calls.setdefault(signature(command), []).append(elapsed)
+    print()
+    print(f"other Python calls: {sum(len(c) for c in calls.values())} processes, "
+          f"{sum(e for c in calls.values() for e in c):.2f} s of wall time")
+    print("| count | sum | call |")
+    print("|---|---|---|")
+    for call, times in sorted(calls.items(), key=lambda item: -sum(item[1]))[:25]:
+        print(f"| {len(times)} | {sum(times):.2f} s | {call} |")
 
 
 if __name__ == "__main__":
