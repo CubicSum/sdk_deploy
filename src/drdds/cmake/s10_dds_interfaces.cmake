@@ -42,8 +42,10 @@ set_target_properties(s10_dds_interfaces PROPERTIES
   CXX_STANDARD 17
   CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
-  # S10_sdk_deploy 没有指定构建类型时用 Release
-  target_compile_options(s10_dds_interfaces PRIVATE ${CMAKE_CXX_FLAGS_RELEASE})
+  # S10_sdk_deploy 没有指定构建类型时用 Release。这是一串按空格分开的选项，
+  # 要先拆开再交给 target_compile_options()（它只按分号拆分）
+  separate_arguments(_release_flags UNIX_COMMAND "${CMAKE_CXX_FLAGS_RELEASE}")
+  target_compile_options(s10_dds_interfaces PRIVATE ${_release_flags})
 endif()
 target_compile_options(s10_dds_interfaces PRIVATE -w -fPIC)
 
