@@ -17,6 +17,7 @@ BUCKET = 0.5  # seconds per timeline cell
 KINDS = collections.OrderedDict([
     ("G", "rosidl generators (Python)"),
     ("P", "other Python processes"),
+    ("H", "build the precompiled header"),
     ("S", "compile rl_deploy, s10_dds_interfaces, interface"),
     ("C", "compile s10_control_core"),
     ("D", "compile generated drdds code"),
@@ -43,6 +44,8 @@ def classify(command):
             target = next((w for i, w in enumerate(words) if words[i - 1] == "-o" and i > 0), "")
             return "L", target.rsplit("/", 1)[-1]
         target = next((w for i, w in enumerate(words) if words[i - 1] == "-o" and i > 0), "")
+        if ".gch" in target or "cmake_pch" in target:
+            return "H", target.rsplit("/", 1)[-1]
         if "s10_control_core" in target:
             return "C", target.rsplit("/", 1)[-1]
         if "rl_deploy" in target or "s10_sdk_deploy" in target or "interface.dir" in target \
@@ -151,6 +154,14 @@ def main():
     print("rosidl generators in order of start (start, wall):")
     for start, _, elapsed, kind, label, _command in sorted((p for p in processes if p[3] == "G"), key=lambda p: p[0]):
         print(f"  {start:7.2f} s  {elapsed:5.2f} s  {label}")
+
+    # the longest processes in the order they started: which ones set the
+    # wall time, and when a core had nothing left to do
+    longest = sorted(sorted(processes, key=lambda p: -p[2])[:24], key=lambda p: p[0])
+    print()
+    print("the 24 longest processes (start, end, wall):")
+    for start, end, elapsed, kind, label, _command in longest:
+        print(f"  {start:6.1f} s -> {end:6.1f} s  {elapsed:5.2f} s  [{kind}] {label}")
 
     # where the compile time goes: per CMake target, the sum of the wall time
     # of its files says how much a precompiled header or fewer, bigger
