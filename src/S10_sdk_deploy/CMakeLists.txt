@@ -45,8 +45,9 @@ include_directories(
   ${THIRD_PARTY}/onnxruntime/${BUILD_PLATFORM}/include
 )
 
-# 子目录
-add_subdirectory(interface)
+# 子目录 interface/（手柄 SDK 和用户指令）由包 s10_control_core 编译，见 ../s10_control_core：
+# 它不依赖 drdds，colcon 让它和 drdds 同时构建，不必等到最后这个包的回合。
+# 这里的包含路径不变：入口和接口层的头文件都在这些目录里。
 
 # 运行时路径设置
 set(CMAKE_EXE_LINKER_FLAGS "-Wl,--disable-new-dtags")
@@ -83,6 +84,10 @@ else()
   message(STATUS "s10_sdk_deploy: the DDS interface layer comes from the drdds package (${_dds_interfaces})")
 endif()
 set(_control_core s10_control_core::s10_control_core)
+# interface 库也由包 s10_control_core 导出
+if(NOT TARGET s10_control_core::interface)
+  message(FATAL_ERROR "s10_sdk_deploy: the package s10_control_core does not provide the library interface")
+endif()
 
 # 策略 kp / kd 默认值放在独立的翻译单元和库里：调参时只需重编这一个文件再重新链接
 add_library(s10_policy_gains STATIC
@@ -113,7 +118,7 @@ ament_target_dependencies(rl_deploy
 )
 target_link_libraries(rl_deploy
   s10_policy_gains
-  interface
+  s10_control_core::interface
   onnxruntime
   -lpthread
   -lm

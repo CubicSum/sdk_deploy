@@ -29,7 +29,6 @@ include("${S10_SDK_DIR}/cmake/s10_compile_settings.cmake")
 
 find_package(rclcpp REQUIRED)
 
-option(S10_PCH "Precompile headers once for the S10 SDK code: see S10_PCH_DDS_LAYER" ON)
 option(S10_UNITY_BUILD "Compile the small files of the S10 SDK code in batches" ON)
 
 set(_s10_src "${S10_SDK_DIR}/src")
@@ -82,7 +81,7 @@ endif()
 # all parse rclcpp, and then the header is worth its build time:
 # -DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON.
 option(S10_PCH_DDS_LAYER "Precompile Eigen/Dense and rclcpp for the DDS interface layer of the S10 SDK code" OFF)
-if(S10_PCH AND S10_PCH_DDS_LAYER AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
+if(S10_PCH_DDS_LAYER AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
   target_precompile_headers(s10_dds_interfaces PRIVATE
     "${S10_SDK_DIR}/cmake/s10_pch.hpp")
 endif()
@@ -90,12 +89,15 @@ endif()
 # ---- batches -----------------------------------------------------------------
 
 # (a number, so not option(): that would make it a boolean)
-set(S10_ENDPOINT_BATCH_SIZE "3" CACHE STRING
+set(S10_ENDPOINT_BATCH_SIZE "2" CACHE STRING
   "Files with an rclcpp endpoint compiled in one translation unit (1 to 6)")
 if(S10_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
   set_property(SOURCE ${S10_DDS_SOURCES} PROPERTY UNITY_GROUP "dds")
-  # 端点：每 S10_ENDPOINT_BATCH_SIZE 个文件一批。rclcpp 的实例化里有不少与消息
-  # 类型无关，同一个翻译单元里只做一次；批越大并行度越低
+  # 端点：每 S10_ENDPOINT_BATCH_SIZE 个文件一批。rclcpp 的实例化里有不少与消息类型无关，
+  # 同一个翻译单元里只做一次，批越大并行度越低。实测（GCC 13，-O3）：一个翻译单元的固定开销
+  # 约 5.5 秒（解析 rclcpp 和 Eigen、与消息类型无关的实例化和优化），每多一个端点约 3 秒；
+  # 6 个端点、每 2 个一批是单元最短的一档（3 个单元，各 10–13 秒），正好放进真机的 4 个大核；
+  # 每 3 个一批少花 CPU，只在核少到 4 个翻译单元放不下时更快
   if(S10_ENDPOINT_BATCH_SIZE LESS 1)
     set(S10_ENDPOINT_BATCH_SIZE 1)
   endif()

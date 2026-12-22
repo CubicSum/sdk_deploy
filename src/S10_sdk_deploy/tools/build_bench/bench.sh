@@ -239,7 +239,7 @@ for round in $(seq 1 "$ROUNDS"); do
         for profile in "$ws"/build/*/cmake-profile.json; do
             [ -f "$profile" ] || continue
             mkdir -p "$OUT/profiles"
-            cp "$profile" "$OUT/profiles/${TAG}_r${round}_full_$(basename "$(dirname "$(dirname "$profile")")").json"
+            cp "$profile" "$OUT/profiles/${TAG}_r${round}_full_$(basename "$(dirname "$profile")").json"
         done
     fi
     full_cpu=$(awk '{print $1}' "$OUT/logs/${TAG}_r${round}_full_cpu")

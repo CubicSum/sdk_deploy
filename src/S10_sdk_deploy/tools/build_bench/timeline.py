@@ -163,6 +163,15 @@ def main():
     for start, end, elapsed, kind, label, _command in longest:
         print(f"  {start:6.1f} s -> {end:6.1f} s  {elapsed:5.2f} s  [{kind}] {label}")
 
+    # how the build ends: what runs after the long compiles are over (the
+    # links, the install steps, the last package), which is all on the path
+    # of the wall time
+    last = sorted(sorted(processes, key=lambda p: -p[1])[:30], key=lambda p: p[0])
+    print()
+    print("the 30 processes that ended last (start, end, wall):")
+    for start, end, elapsed, kind, label, _command in last:
+        print(f"  {start:6.1f} s -> {end:6.1f} s  {elapsed:5.2f} s  [{kind}] {label}")
+
     # where the compile time goes: per CMake target, the sum of the wall time
     # of its files says how much a precompiled header or fewer, bigger
     # translation units can save there

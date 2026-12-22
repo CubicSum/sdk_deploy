@@ -15,7 +15,7 @@
 
 include("${S10_SDK_DIR}/cmake/s10_compile_settings.cmake")
 
-option(S10_PCH "Precompile Eigen/Dense once for the control core of the S10 SDK code" ON)
+option(S10_PCH "Precompile Eigen/Dense for the control core of the S10 SDK code" OFF)
 option(S10_UNITY_BUILD "Compile the small files of the S10 SDK code in batches" ON)
 
 set(_s10_src "${S10_SDK_DIR}/src")
@@ -52,10 +52,12 @@ add_library(s10_control_core STATIC
 s10_library_compile_settings(s10_control_core)
 
 # ---- precompiled header ------------------------------------------------------
-# Eigen only. Only two files of the core use rclcpp, and they are compiled
-# together in one translation unit that parses it itself: a header with rclcpp
-# would take three times as long to build and hold every file back until it is
-# done.
+# Off by default. A header with Eigen takes four seconds to build, and every
+# file of the core waits for it; without it each parses Eigen itself in
+# parallel (about a second and a half per file), starting as soon as make
+# runs. This package builds while drdds is being configured, a window of a
+# few seconds on the S10, and the files fit into it without the header but
+# not with it. The header saves CPU, not time.
 if(S10_PCH AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
   target_precompile_headers(s10_control_core PRIVATE
     "${S10_SDK_DIR}/cmake/s10_pch_eigen.hpp")

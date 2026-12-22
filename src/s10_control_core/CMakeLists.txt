@@ -15,7 +15,15 @@ find_package(rclcpp REQUIRED)
 set(S10_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_control_core.cmake")
 
-install(TARGETS s10_control_core
+# The library of the SDK's interface directory (the gamepad SDK and the user
+# commands, S10_sdk_deploy/interface) is built here for the same reason: it
+# needs neither drdds nor anything built in this package, and compiling it
+# in the turn of s10_sdk_deploy, the last package, would extend the end of
+# the build. Its CMakeLists.txt is the SDK's own, run from here.
+set(THIRD_PARTY "${S10_SDK_DIR}/third_party")
+add_subdirectory("${S10_SDK_DIR}/interface" "${CMAKE_CURRENT_BINARY_DIR}/interface")
+
+install(TARGETS s10_control_core interface
   EXPORT export_${PROJECT_NAME}
   ARCHIVE DESTINATION lib
 )

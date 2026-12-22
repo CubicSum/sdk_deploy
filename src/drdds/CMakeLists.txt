@@ -21,6 +21,14 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
+# The generator modules ask for the Python interpreter once each when
+# rosidl_generate_interfaces() loads them; from here on they get the result
+# of the find above instead of starting the interpreter again. See the file.
+# -DROSIDL_PYTHON_ONCE=OFF asks CMake every time, as before.
+option(ROSIDL_PYTHON_ONCE "Answer the repeated finds of the Python interpreter from the first result" ON)
+if(ROSIDL_PYTHON_ONCE)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/python_once.cmake")
+endif()
 find_package(geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
