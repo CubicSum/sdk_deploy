@@ -233,6 +233,15 @@ for round in $(seq 1 "$ROUNDS"); do
 
     echo "==> [$TAG] round $round/$ROUNDS: full build"
     full_total=$(cd "$ws" && build_once "r${round}_full" clean)
+    if [ "$TRACE" = 1 ]; then
+        # The profiles of the configure runs of the full build; the rebuild
+        # would overwrite them. Not under logs/: they are too big to keep.
+        for profile in "$ws"/build/*/cmake-profile.json; do
+            [ -f "$profile" ] || continue
+            mkdir -p "$OUT/profiles"
+            cp "$profile" "$OUT/profiles/${TAG}_r${round}_full_$(basename "$(dirname "$(dirname "$profile")")").json"
+        done
+    fi
     full_cpu=$(awk '{print $1}' "$OUT/logs/${TAG}_r${round}_full_cpu")
     full_log="$OUT/logs/${TAG}_r${round}_full.log"
     full_drdds=$(pkg_seconds drdds "$full_log")

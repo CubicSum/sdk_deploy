@@ -68,12 +68,15 @@ trace_reports() {
                 || echo "==> the compiler time report of the control core failed (rc=$?); continuing" >&2
         fi
     fi
-    # where the time of configuring each package went
-    for profile in "$OUT"/ws_${tag}_r1/build/*/cmake-profile.json; do
+    # where the time of configuring each package went (bench.sh kept the
+    # profiles of the traced round outside the logs; the text is what is kept)
+    for profile in "$OUT"/profiles/${tag}_r1_full_*.json; do
         [ -f "$profile" ] || continue
-        pkg=$(basename "$(dirname "$(dirname "$profile")")")
+        pkg=$(basename "$profile" .json)
+        pkg=${pkg#${tag}_r1_full_}
         python3 "$BENCH_DIR/cmake_profile.py" < "$profile" > "$OUT/logs/${tag}_r1_cmake_profile_${pkg}.txt" 2>&1 \
             || echo "==> reading the CMake profile of $pkg failed; continuing" >&2
+        rm -f "$profile"
     done
 }
 

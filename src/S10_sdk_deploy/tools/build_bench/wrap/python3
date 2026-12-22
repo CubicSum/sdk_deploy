@@ -4,6 +4,17 @@
 # ament scripts, ...) goes through timeit.sh so that "bench.sh --trace"
 # reports where the build time goes besides the compilers.
 
-BENCH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-real_python=$(command -v python3)
+BENCH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+# The real interpreter is the first python3 in PATH outside this directory:
+# the trace puts this directory first in PATH, and looking the interpreter up
+# by name alone would find this wrapper and run it without end.
+real_python=""
+IFS=: read -r -a path_dirs <<< "$PATH"
+for dir in "${path_dirs[@]}"; do
+    [ -x "$dir/python3" ] || continue
+    [ "$(cd "$dir" 2>/dev/null && pwd -P)" = "$BENCH_DIR/wrap" ] && continue
+    real_python="$dir/python3"
+    break
+done
+[ -n "$real_python" ] || real_python=/usr/bin/python3
 exec "$BENCH_DIR/timeit.sh" "$real_python" "$@"

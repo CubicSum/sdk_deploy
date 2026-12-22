@@ -27,6 +27,8 @@
 
 include("${S10_SDK_DIR}/cmake/s10_compile_settings.cmake")
 
+find_package(rclcpp REQUIRED)
+
 option(S10_PCH "Precompile headers once for the S10 SDK code: see S10_PCH_DDS_LAYER" ON)
 option(S10_UNITY_BUILD "Compile the small files of the S10 SDK code in batches" ON)
 

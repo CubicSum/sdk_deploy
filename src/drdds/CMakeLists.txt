@@ -66,12 +66,16 @@ if(TARGET s10_dds_interfaces)
   s10_dds_interfaces_wait_for_headers()
 endif()
 
-# 生成的 C++ 代码：同一个库的若干个 .cpp 放在一个翻译单元里编译，公共的头文件只解析一次。
-# 每批不大：翻译单元越长，落在较慢的核上的那一批越拖尾。
-# 只合并这两个库：C 生成器的 *__description.c 里有同名的 static 数组；introspection_cpp 的每个文件
+# 生成的代码：同一个库的若干个文件放在一个翻译单元里编译，公共的头文件只解析一次。
+# 每个翻译单元的固定开销（启动编译器、解析 rosidl 和 Fast-CDR 的头文件）占这些文件
+# 编译时间的大半，所以是 CPU 最多的那部分。
+# 只合并这五个库：C 生成器库的 *__description.c 里有同名的 static 数组；introspection_cpp 的每个文件
 # 都特化 get_message_type_support_handle<T>()，而前面的文件已经用到了后面文件才特化的类型。
-option(DRDDS_UNITY_BUILD "Compile the generated C++ files of drdds in batches" ON)
-set(DRDDS_UNITY_BATCH_SIZE "4" CACHE STRING "Generated C++ files per translation unit")
+# 合并前后这五个库定义的外部符号集合相同（本机 clang 下用 nm 比对过）。
+# 每批不大：翻译单元越长，落在较慢的核上的那一批越拖尾。Fast-CDR 的两个库按
+# DRDDS_UNITY_BATCH_SIZE 分批，另外三个库整库一批（都不超过一秒）。
+option(DRDDS_UNITY_BUILD "Compile the generated code of drdds in batches" ON)
+set(DRDDS_UNITY_BATCH_SIZE "7" CACHE STRING "Generated C++ files per translation unit of the Fast-CDR type support")
 if(DRDDS_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
   foreach(_library
       ${PROJECT_NAME}__rosidl_typesupport_fastrtps_c
@@ -79,6 +83,15 @@ if(DRDDS_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
     if(TARGET ${_library})
       set_property(TARGET ${_library} PROPERTY UNITY_BUILD TRUE)
       set_property(TARGET ${_library} PROPERTY UNITY_BUILD_BATCH_SIZE ${DRDDS_UNITY_BATCH_SIZE})
+    endif()
+  endforeach()
+  foreach(_library
+      ${PROJECT_NAME}__rosidl_typesupport_cpp
+      ${PROJECT_NAME}__rosidl_typesupport_c
+      ${PROJECT_NAME}__rosidl_typesupport_introspection_c)
+    if(TARGET ${_library})
+      set_property(TARGET ${_library} PROPERTY UNITY_BUILD TRUE)
+      set_property(TARGET ${_library} PROPERTY UNITY_BUILD_BATCH_SIZE 64)
     endif()
   endforeach()
 endif()

@@ -4,10 +4,33 @@
 # writes a profile of where its time goes into the directory it runs in, which
 # is the build directory of the package. Every other call passes through.
 
-real_cmake=$(command -v -p cmake || echo /usr/bin/cmake)
-for arg in "$@"; do
-    if [ -d "$arg" ]; then
-        exec "$real_cmake" --profiling-format=google-trace --profiling-output="$PWD/cmake-profile.json" "$@"
-    fi
+BENCH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+# The real cmake is the first one in PATH outside this directory. Looking it
+# up by name alone would find this wrapper (it comes first in PATH) and run it
+# without end.
+real_cmake=""
+IFS=: read -r -a path_dirs <<< "$PATH"
+for dir in "${path_dirs[@]}"; do
+    [ -x "$dir/cmake" ] || continue
+    [ "$(cd "$dir" 2>/dev/null && pwd -P)" = "$BENCH_DIR/wrap" ] && continue
+    real_cmake="$dir/cmake"
+    break
 done
+[ -n "$real_cmake" ] || real_cmake=/usr/bin/cmake
+# a configure run names the source directory as an argument and is no other
+# mode of cmake (--build, -P, -E, ...)
+other_mode=false
+for arg in "$@"; do
+    case "$arg" in
+        --build|--install|--help*|--version|-E|-P|-LA|-LAH|--system-information|--find-package)
+            other_mode=true ;;
+    esac
+done
+if [ "$other_mode" = false ]; then
+    for arg in "$@"; do
+        if [ -d "$arg" ]; then
+            exec "$real_cmake" --profiling-format=google-trace --profiling-output="$PWD/cmake-profile.json" "$@"
+        fi
+    done
+fi
 exec "$real_cmake" "$@"
