@@ -127,12 +127,20 @@ build_once() {
         export PYTHONHASHSEED=0
     fi
     t0=$(now)
-    BENCH_CC_LOG="$OUT/logs/${TAG}_${label}_cc.log" \
-        colcon build --packages-up-to s10_sdk_deploy --cmake-args "${cmake_args[@]}" \
-            --parallel-workers "$JOBS" > "$log" 2>&1 || rc=$?
+    # CPU time (user + system of colcon and every child: compilers, Python, ld)
+    # next to the wall time: it says how much work a build is, whatever the
+    # number of cores and the order of the steps
+    local TIMEFORMAT='%3R %3U %3S' cpu_file="$OUT/logs/${TAG}_${label}_cpu.txt"
+    BENCH_CC_LOG="$OUT/logs/${TAG}_${label}_cc.log"
+    export BENCH_CC_LOG
+    { time colcon build --packages-up-to s10_sdk_deploy --cmake-args "${cmake_args[@]}" \
+            --parallel-workers "$JOBS" > "$log" 2>&1; } 2> "$cpu_file" || rc=$?
     t1=$(now)
     state "$TAG $label after"
     unset PYTHONHASHSEED
+    read -r cpu_real cpu_user cpu_sys < "$cpu_file" || true
+    awk -v u="${cpu_user:-0}" -v s="${cpu_sys:-0}" -v r="${cpu_real:-0}" \
+        'BEGIN { printf "%.1f %.1f\n", u + s, r }' > "${cpu_file%.txt}"
     if [ "$rc" != 0 ]; then
         echo "BUILD FAILED ($TAG $label, rc=$rc). Last lines of the log:" >&2
         tail -n 40 "$log" >&2
@@ -191,7 +199,7 @@ fi
 
 RESULTS="$OUT/results.tsv"
 if [ ! -f "$RESULTS" ]; then
-    printf 'tag\tmode\tround\ttrace\tfull_total\tfull_drdds\tfull_core\tfull_s10\tinc_total\tinc_drdds\tinc_core\tinc_s10\tjobs\tnproc\tplatform\tros_distro\tgains_probe\trecompiled\n' > "$RESULTS"
+    printf 'tag\tmode\tround\ttrace\tfull_total\tfull_drdds\tfull_core\tfull_s10\tinc_total\tinc_drdds\tinc_core\tinc_s10\tjobs\tnproc\tplatform\tros_distro\tgains_probe\trecompiled\tfull_cpu\tinc_cpu\n' > "$RESULTS"
 fi
 
 {
@@ -215,6 +223,7 @@ for round in $(seq 1 "$ROUNDS"); do
 
     echo "==> [$TAG] round $round/$ROUNDS: full build"
     full_total=$(cd "$ws" && build_once "r${round}_full" clean)
+    full_cpu=$(awk '{print $1}' "$OUT/logs/${TAG}_r${round}_full_cpu")
     full_log="$OUT/logs/${TAG}_r${round}_full.log"
     full_drdds=$(pkg_seconds drdds "$full_log")
     full_core=$(pkg_seconds s10_control_core "$full_log")
@@ -225,6 +234,7 @@ for round in $(seq 1 "$ROUNDS"); do
     echo "==> [$TAG] round $round/$ROUNDS: change kp / kd, rebuild (build directory kept)"
     edit_gains "$ws/src/S10_sdk_deploy"
     inc_total=$(cd "$ws" && build_once "r${round}_inc" keep)
+    inc_cpu=$(awk '{print $1}' "$OUT/logs/${TAG}_r${round}_inc_cpu")
     inc_log="$OUT/logs/${TAG}_r${round}_inc.log"
     inc_drdds=$(pkg_seconds drdds "$inc_log")
     inc_core=$(pkg_seconds s10_control_core "$inc_log")
@@ -233,13 +243,13 @@ for round in $(seq 1 "$ROUNDS"); do
     probe_inc=$("$BENCH_DIR/probe.sh" --s10 "$ws/src/S10_sdk_deploy" --platform "$PLATFORM" \
                     --expect-kp 82 --expect-kd 2.2 --out "$ws" || echo "PROBE_FAILED")
 
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$TAG" "$MODE" "$round" "$TRACE" "$full_total" "${full_drdds:-n/a}" "${full_core:-n/a}" "${full_s10:-n/a}" \
         "$inc_total" "${inc_drdds:-n/a}" "${inc_core:-n/a}" "${inc_s10:-n/a}" "$JOBS" "$NPROC" "$PLATFORM" \
-        "$ROS_DISTRO" "$probe_full | $probe_inc" "$recompiled" >> "$RESULTS"
+        "$ROS_DISTRO" "$probe_full | $probe_inc" "$recompiled" "$full_cpu" "$inc_cpu" >> "$RESULTS"
 
-    echo "    A (full)      = ${full_total}s   [drdds ${full_drdds:-n/a}s, s10_control_core ${full_core:-n/a}s, s10_sdk_deploy ${full_s10:-n/a}s]"
-    echo "    B (kp/kd inc) = ${inc_total}s   [drdds ${inc_drdds:-n/a}s, s10_control_core ${inc_core:-n/a}s, s10_sdk_deploy ${inc_s10:-n/a}s]"
+    echo "    A (full)      = ${full_total}s  cpu ${full_cpu}s   [drdds ${full_drdds:-n/a}s, s10_control_core ${full_core:-n/a}s, s10_sdk_deploy ${full_s10:-n/a}s]"
+    echo "    B (kp/kd inc) = ${inc_total}s  cpu ${inc_cpu}s   [drdds ${inc_drdds:-n/a}s, s10_control_core ${inc_core:-n/a}s, s10_sdk_deploy ${inc_s10:-n/a}s]"
     echo "    rebuilt: ${recompiled:-n/a}"
     echo "    gains probe: ${probe_full} | ${probe_inc}"
 

@@ -13,18 +13,33 @@
 #   ROUNDS     measured rounds per tree (default: 3)
 #   JOBS       optional parallel jobs pinned for both trees (default: all CPUs)
 #   SKIP_TRACE set to 1 to skip the traced rounds
+#   QUICK      set to 1 to build the candidate only (one traced and one measured
+#              round, no baseline): a fast look at a change while iterating
 
 set -euo pipefail
 
-: "${BASE_SRC:?set BASE_SRC to a directory containing drdds/ and S10_sdk_deploy/ of the baseline}"
+QUICK=${QUICK:-0}
 : "${CAND_SRC:?set CAND_SRC to a directory containing drdds/ and S10_sdk_deploy/ of the candidate}"
+if [ "$QUICK" != 1 ]; then
+    : "${BASE_SRC:?set BASE_SRC to a directory containing drdds/ and S10_sdk_deploy/ of the baseline}"
+fi
 OUT=${OUT:-$PWD/bench-out}
 ROUNDS=${ROUNDS:-3}
+[ "$QUICK" = 1 ] && ROUNDS=1
 JOBS=${JOBS:-}
 export ROS_DISTRO=${ROS_DISTRO:-jazzy}
 export DEBIAN_FRONTEND=noninteractive
 BENCH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROS_ROOT="/opt/ros/$ROS_DISTRO"
+
+# "<mode>:<source directory>" of every tree to build
+trees() {
+    if [ "$QUICK" = 1 ]; then
+        echo "candidate:$CAND_SRC"
+    else
+        echo "baseline:$BASE_SRC" "candidate:$CAND_SRC"
+    fi
+}
 
 # ---- 1. dependencies ---------------------------------------------------------
 
@@ -44,7 +59,7 @@ if [ -n "$missing" ]; then
 else
     echo "==> all build dependencies are in the image"
 fi
-echo "==> ROS_DISTRO=$ROS_DISTRO  shell flags in this script: $-  rounds=$ROUNDS"
+echo "==> ROS_DISTRO=$ROS_DISTRO  shell flags in this script: $-  rounds=$ROUNDS  quick=$QUICK"
 
 # ---- 2. traced rounds --------------------------------------------------------
 
@@ -56,7 +71,7 @@ if [ "${SKIP_TRACE:-0}" != 1 ]; then
     # The traced rounds only collect diagnostics: a problem with the timing
     # wrappers must not stop the measured rounds. Their workspaces are kept
     # for the comparison of the generated code below.
-    for tree in "baseline:$BASE_SRC" "candidate:$CAND_SRC"; do
+    for tree in $(trees); do
         mode=${tree%%:*}
         bash "$BENCH_DIR/bench.sh" --src "${tree#*:}" --mode "$mode" --tag "trace_$mode" --rounds 1 --trace \
             --keep --out "$OUT" || echo "==> traced round for $mode failed (rc=$?); continuing"
@@ -67,12 +82,14 @@ if [ "${SKIP_TRACE:-0}" != 1 ]; then
         python3 "$BENCH_DIR/timeline.py" < "$f" > "${f%.log}_timeline.txt"
     done
     # what the batched generation of the candidate printed: the wall time of
-    # every generator, from the build logs of the traced rounds
-    grep -H "\[rosidl_batch\]" "$OUT"/logs/*.log > "$OUT/logs/rosidl_batch.txt" 2>/dev/null \
+    # every generator, from colcon's logs of the traced rounds
+    grep -rH "\[rosidl_batch\]" "$OUT"/logs --include='*.log' > "$OUT/logs/rosidl_batch.txt" 2>/dev/null \
         || echo "(no [rosidl_batch] line in the build logs)" > "$OUT/logs/rosidl_batch.txt"
-    "$BENCH_DIR/compare_generated.sh" \
-        "$OUT/ws_trace_baseline_r1" "$OUT/ws_trace_candidate_r1" > "$OUT/logs/compare_generated.txt" \
-        || echo "==> comparing the generated code failed (rc=$?); continuing" >&2
+    if [ "$QUICK" != 1 ]; then
+        "$BENCH_DIR/compare_generated.sh" \
+            "$OUT/ws_trace_baseline_r1" "$OUT/ws_trace_candidate_r1" > "$OUT/logs/compare_generated.txt" \
+            || echo "==> comparing the generated code failed (rc=$?); continuing" >&2
+    fi
     # the code the candidate generated, to look at it without building it
     tar -C "$OUT/ws_trace_candidate_r1/build/drdds" -czf "$OUT/logs/drdds_generated_candidate.tgz" \
         rosidl_* 2>/dev/null || echo "==> could not save the generated code; continuing" >&2
@@ -81,18 +98,23 @@ fi
 
 # ---- 3. measured rounds (alternating order) ---------------------------------
 
-for round in $(seq 1 "$ROUNDS"); do
-    if [ $((round % 2)) = 1 ]; then
-        order="baseline candidate"
-    else
-        order="candidate baseline"
-    fi
-    for mode in $order; do
-        [ "$mode" = baseline ] && src="$BASE_SRC" || src="$CAND_SRC"
-        bash "$BENCH_DIR/bench.sh" --src "$src" --mode "$mode" --tag "${mode}_r${round}" --rounds 1 \
-            "${job_args[@]}" --out "$OUT"
+if [ "$QUICK" = 1 ]; then
+    bash "$BENCH_DIR/bench.sh" --src "$CAND_SRC" --mode candidate --tag candidate_r1 --rounds 1 \
+        "${job_args[@]}" --out "$OUT"
+else
+    for round in $(seq 1 "$ROUNDS"); do
+        if [ $((round % 2)) = 1 ]; then
+            order="baseline candidate"
+        else
+            order="candidate baseline"
+        fi
+        for mode in $order; do
+            [ "$mode" = baseline ] && src="$BASE_SRC" || src="$CAND_SRC"
+            bash "$BENCH_DIR/bench.sh" --src "$src" --mode "$mode" --tag "${mode}_r${round}" --rounds 1 \
+                "${job_args[@]}" --out "$OUT"
+        done
     done
-done
+fi
 
 # ---- 4. summary --------------------------------------------------------------
 

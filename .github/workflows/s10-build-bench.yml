@@ -33,8 +33,10 @@ jobs:
     timeout-minutes: 120
     env:
       BASE_REF: aebe93a7db39ecfec01af40ba269b8456b733d94
-      # 2 measured rounds while iterating; 3 for the record of a final state
-      ROUNDS: "2"
+      # 2 measured rounds while iterating; 3 for the record of a final state.
+      # A commit message containing "[quick]" builds the candidate only, once.
+      QUICK: ${{ contains(toJson(github.event.head_commit), '[quick]') && '1' || '0' }}
+      ROUNDS: ${{ contains(toJson(github.event.head_commit), '[quick]') && '1' || '2' }}
     steps:
       - name: Check out the candidate (this branch)
         uses: actions/checkout@v4
@@ -47,6 +49,7 @@ jobs:
           sparse-checkout-cone-mode: true
 
       - name: Check out the baseline (upstream ${{ env.BASE_REF }})
+        if: env.QUICK != '1'
         uses: actions/checkout@v4
         with:
           repository: DeepRoboticsLab/sdk_deploy
@@ -65,6 +68,7 @@ jobs:
             -e CAND_SRC=/ws/cand/src \
             -e OUT=/ws/bench-out \
             -e ROUNDS="$ROUNDS" \
+            -e QUICK="$QUICK" \
             ros:jazzy-ros-base \
             bash /ws/cand/src/S10_sdk_deploy/tools/build_bench/ci_run.sh 2>&1 | tee bench-output.log
 

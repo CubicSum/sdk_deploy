@@ -56,9 +56,19 @@ def main() -> None:
             print(f"| {mode} | {package} | {fmt(numbers(group, 'full_' + column))} | "
                   f"{fmt(numbers(group, 'inc_' + column))} |")
 
+    # how much work a build is, independent of the cores it ran on
+    print()
+    print("| mode | CPU time of the full build, s (user + system) | CPU time of the kp/kd rebuild, s |")
+    print("|---|---|---|")
+    for mode in ("baseline", "candidate"):
+        group = by_mode.get(mode, [])
+        print(f"| {mode} | {fmt(numbers(group, 'full_cpu'))} | {fmt(numbers(group, 'inc_cpu'))} |")
+
     print()
     baseline = by_mode.get("baseline", [])
     candidate = by_mode.get("candidate", [])
+    if not baseline:
+        print("_This run built the candidate only (commit message with [quick]); there is no baseline to compare with._")
     if baseline and candidate:
         print("| metric | baseline | candidate | candidate / baseline | limit | verdict |")
         print("|---|---|---|---|---|---|")
