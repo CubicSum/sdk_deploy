@@ -70,6 +70,16 @@ jobs:
         if: always()
         run: cat bench-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
 
+      - name: Print the results in the job log
+        if: always()
+        run: |
+          for f in bench-out/results.tsv bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
+            [ -f "$f" ] || continue
+            echo "===== $f ====="
+            cat "$f"
+          done
+          true
+
       - name: Upload results and logs
         if: always()
         uses: actions/upload-artifact@v4
