@@ -78,6 +78,31 @@ trace_reports() {
             || echo "==> reading the CMake profile of $pkg failed; continuing" >&2
         rm -f "$profile"
     done
+    # Did the files of the DDS interface layer take the precompiled header of
+    # rclcpp that s10_control_core builds for them? One of them is compiled
+    # again, by the rule of the build and with the flags of the build, but
+    # without -w: the compiler then says when it did not take the header and
+    # why; and the dependency file of the object names the header when it did.
+    local layer="$OUT/ws_${tag}_r1/build/drdds/CMakeFiles/s10_dds_interfaces.dir"
+    if [ -f "$layer/flags.make" ]; then
+        {
+            echo "definitions of the layer as CMake writes them:"
+            sed -n 's/^CXX_DEFINES = //p' "$layer/flags.make"
+            unit="$layer/Unity/unity_endpoint_0_cxx.cxx"
+            if [ -f "$unit" ]; then
+                touch "$unit"
+                (cd "$OUT/ws_${tag}_r1/build/drdds" && make CXX_COMPILER_LAUNCHER="$BENCH_DIR/nowarn.sh" \
+                    "CMakeFiles/s10_dds_interfaces.dir/Unity/unity_endpoint_0_cxx.cxx.o" 2>&1 |
+                    grep -i -m8 "pch\|precompiled\|error")
+                echo "names the dependency file of the object (the header is taken when the .gch is in it and the headers of rclcpp are not):"
+                echo "   .gch: $(grep -c "s10_rclcpp_pch.hpp.gch" "${unit}.o.d" 2>/dev/null)   headers of rclcpp: $(grep -c "/rclcpp/" "${unit}.o.d" 2>/dev/null)"
+            fi
+            echo "precompiled header offered: $(ls -la "$OUT"/ws_${tag}_r1/build/s10_control_core/dds_pch/ 2>/dev/null | awk 'NR > 1 {print $5, $9}' | tr '\n' ';')"
+            echo "who defines ROS_PACKAGE_NAME:"
+            grep -rn "ROS_PACKAGE_NAME" "$ROS_ROOT/share" --include="*.cmake" 2>/dev/null | head -5 | cut -c1-260
+        } > "$OUT/logs/${tag}_r1_pch_check.txt" 2>&1 \
+            || echo "==> the check of the precompiled header of $tag failed (rc=$?); continuing" >&2
+    fi
 }
 
 # ---- 1. dependencies ---------------------------------------------------------

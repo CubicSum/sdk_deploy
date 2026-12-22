@@ -108,7 +108,7 @@ jobs:
             echo
             echo "<details><summary>Timeline of the traced rounds</summary>"
             echo
-            for f in bench-out/logs/trace_*_timeline.txt bench-out/logs/trace_*_cmake_profile_*.txt; do
+            for f in bench-out/logs/trace_*_timeline.txt bench-out/logs/trace_*_cmake_profile_*.txt bench-out/logs/trace_*_pch_check.txt; do
               [ -f "$f" ] || continue
               echo "### $f"
               echo '```'
@@ -135,7 +135,7 @@ jobs:
         if: always()
         run: |
           cat bench-output.log 2>/dev/null || true
-          for f in bench-out/results.tsv bench-out/logs/compare_generated.txt bench-out/logs/rosidl_batch.txt bench-out/logs/trace_*_gcc_time.txt bench-out/logs/trace_*_cc_top.txt bench-out/logs/trace_*_cmake_profile_*.txt bench-out/logs/*_environment.log; do
+          for f in bench-out/results.tsv bench-out/logs/compare_generated.txt bench-out/logs/rosidl_batch.txt bench-out/logs/trace_*_gcc_time.txt bench-out/logs/trace_*_cc_top.txt bench-out/logs/trace_*_cmake_profile_*.txt bench-out/logs/trace_*_pch_check.txt bench-out/logs/*_environment.log; do
             [ -f "$f" ] || continue
             echo "===== $f ====="
             cat "$f"

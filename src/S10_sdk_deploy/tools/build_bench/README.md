@@ -68,6 +68,7 @@ bash $B/robot_matrix.sh ../sdk_deploy-base/src src ~/bench-out     # about half 
 
 | Tag | Switch | What it tells |
 | --- | --- | --- |
+| `no_dds_pch` | `-DS10_DDS_PCH=OFF` | the files with an endpoint parse rclcpp instead of taking the precompiled header that `s10_control_core` builds for them |
 | `batch3` | `-DS10_ENDPOINT_BATCH_SIZE=3` | three endpoint files per translation unit: less CPU, two longer units |
 | `batch1_pch` | `-DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON` | six endpoint units behind one precompiled header |
 | `core_pch` | `-DS10_PCH=ON` | the control core behind a precompiled header for Eigen |

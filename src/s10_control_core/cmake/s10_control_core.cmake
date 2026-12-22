@@ -4,8 +4,8 @@
 #
 # The sources stay in the S10 SDK directory and are compiled as they are there:
 # C++17, Release, no warnings. The small files are compiled in batches, so that
-# the fixed cost of a translation unit (starting the compiler, loading the
-# precompiled header) is paid once per batch.
+# the fixed cost of a translation unit (starting the compiler, parsing the
+# headers) is paid once per batch.
 #
 # S10_SDK_DIR must name the S10 SDK directory before the module is included.
 # The module is included at the scope of the package's CMakeLists.txt; the
@@ -17,6 +17,71 @@ include("${S10_SDK_DIR}/cmake/s10_compile_settings.cmake")
 
 option(S10_PCH "Precompile Eigen/Dense for the control core of the S10 SDK code" OFF)
 option(S10_UNITY_BUILD "Compile the small files of the S10 SDK code in batches" ON)
+
+# ---- the precompiled header of the DDS interface layer ------------------------
+# The files of the SDK with an rclcpp endpoint are the longest of the build,
+# and they can start only once drdds has generated its code, at the end of its
+# configure run. This package is built at the same time as drdds and has
+# nothing to do in its first second: it compiles the header with rclcpp for
+# those files meanwhile (seven seconds on the arm64 runner of the bench), so
+# that the header is there when they start. Parsing rclcpp is a fifth of the
+# time of each of them. drdds takes the header from this package's build
+# directory through its include path (see ../drdds/cmake/s10_dds_interfaces.cmake);
+# when it is not there, or when GCC rejects it because a macro or an option of
+# the compile differs, those files parse rclcpp themselves, as they would
+# without this.
+#
+# The header is compiled with the settings of the layer: the settings that
+# s10_library_compile_settings() gives a target, and the macros and include
+# paths that rclcpp gives every target that links it. Those are the same
+# installed targets here as in drdds, and CMake evaluates them when it
+# generates the build (rclcpp.cmake below), so that they are the ones on the
+# command line of the layer. ROS_PACKAGE_NAME, which the package that compiles
+# the layer defines with its name, is added by hand. GCC uses a precompiled
+# header only when every macro and every option of the compile is the one it
+# was compiled with; when one differs it says so and compiles the header as
+# text. The header is first in the build of this package, so that it starts at
+# once. cmake/build_pch.cmake runs the compiler.
+option(S10_DDS_PCH "Compile the header with rclcpp for the DDS interface layer of the S10 SDK" ON)
+if(S10_DDS_PCH)
+  if(TARGET rclcpp::rclcpp)
+    set(_dds_pch_rclcpp rclcpp::rclcpp)
+  else()
+    set(_dds_pch_rclcpp rclcpp)
+  endif()
+  # The package that compiles the layer, drdds, defines ROS_PACKAGE_NAME with
+  # its own name on the command line of every file; the header has to be
+  # compiled with the same macro.
+  set(S10_DDS_PCH_PACKAGE "drdds")
+  set(S10_DDS_PCH_DIR "${CMAKE_CURRENT_BINARY_DIR}/dds_pch")
+  set(S10_DDS_PCH_HEADER "${S10_DDS_PCH_DIR}/s10_rclcpp_pch.hpp")
+  set(S10_DDS_PCH_FILE "${S10_DDS_PCH_HEADER}.gch")
+  file(MAKE_DIRECTORY "${S10_DDS_PCH_DIR}")
+  configure_file("${S10_SDK_DIR}/cmake/s10_pch_rclcpp.hpp" "${S10_DDS_PCH_HEADER}" COPYONLY)
+  if(CMAKE_BUILD_TYPE)
+    set(_dds_pch_config_flags "${CMAKE_CXX_FLAGS_${CMAKE_BUILD_TYPE}}")
+  else()
+    # S10_sdk_deploy does not set a build type: Release, as s10_library_compile_settings()
+    set(_dds_pch_config_flags "${CMAKE_CXX_FLAGS_RELEASE}")
+  endif()
+  file(GENERATE OUTPUT "${S10_DDS_PCH_DIR}/rclcpp.cmake" CONTENT
+    "set(S10_DDS_PCH_RCLCPP_DEFINES \"$<TARGET_PROPERTY:${_dds_pch_rclcpp},INTERFACE_COMPILE_DEFINITIONS>\")\nset(S10_DDS_PCH_RCLCPP_INCLUDE_DIRS \"$<TARGET_PROPERTY:${_dds_pch_rclcpp},INTERFACE_INCLUDE_DIRECTORIES>\")\n")
+  add_custom_command(OUTPUT "${S10_DDS_PCH_FILE}"
+    COMMAND "${CMAKE_COMMAND}"
+            "-DS10_DDS_PCH_COMPILER=${CMAKE_CXX_COMPILER}"
+            "-DS10_DDS_PCH_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}"
+            "-DS10_DDS_PCH_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
+            "-DS10_DDS_PCH_CONFIG_FLAGS=${_dds_pch_config_flags}"
+            "-DS10_DDS_PCH_DEFINES=${S10_DDS_PCH_DIR}/rclcpp.cmake"
+            "-DS10_DDS_PCH_PACKAGE=${S10_DDS_PCH_PACKAGE}"
+            "-DS10_DDS_PCH_HEADER=${S10_DDS_PCH_HEADER}"
+            "-DS10_DDS_PCH_FILE=${S10_DDS_PCH_FILE}"
+            -P "${S10_SDK_DIR}/cmake/build_pch.cmake"
+    DEPFILE "${S10_DDS_PCH_FILE}.d"
+    COMMENT "Precompiling rclcpp for the DDS interface layer of the S10 SDK"
+    VERBATIM)
+  add_custom_target(s10_dds_pch ALL DEPENDS "${S10_DDS_PCH_FILE}")
+endif()
 
 set(_s10_src "${S10_SDK_DIR}/src")
 set(_s10_state "${S10_SDK_DIR}/state_machine")

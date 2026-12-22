@@ -14,8 +14,9 @@
 # compiled S10_ENDPOINT_BATCH_SIZE per translation unit: much of what rclcpp
 # instantiates for an endpoint does not depend on the message type, so several
 # endpoints in one translation unit cost far less than apart; the larger the
-# batch, the fewer translation units run in parallel. The layer has no
-# precompiled header by default, see S10_PCH_DDS_LAYER.
+# batch, the fewer translation units run in parallel. The layer takes the
+# precompiled header of rclcpp that s10_control_core builds meanwhile, see
+# S10_DDS_PCH and S10_PCH_DDS_LAYER below.
 #
 # S10_SDK_DIR must name the S10 SDK directory before the module is included.
 # The module is included at the scope of the package's CMakeLists.txt; the
@@ -72,18 +73,51 @@ else()
 endif()
 
 # ---- precompiled header ------------------------------------------------------
-# Off by default. A header with rclcpp takes three times as long to build as
-# any translation unit of the layer, and all of them would wait for it; a
-# header with Eigen only still holds them back for as long as it saves each.
-# Without a header every file parses what it needs itself, in parallel, and
-# starts as soon as make runs (the layer only waits for the generated
-# headers). With one endpoint per translation unit there are seven units that
-# all parse rclcpp, and then the header is worth its build time:
-# -DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON.
-option(S10_PCH_DDS_LAYER "Precompile Eigen/Dense and rclcpp for the DDS interface layer of the S10 SDK code" OFF)
+# By default the layer takes the header with rclcpp that s10_control_core
+# compiles while this package is being configured and its code generated (see
+# ../../s10_control_core/cmake/s10_control_core.cmake). colcon builds the two
+# packages at the same time and puts their build directories side by side, so
+# that directory is known here; it goes first in the quote include path, and
+# the same header as text, in the build directory of this package, after it.
+# GCC takes the precompiled header when it finds it, and the text when it does
+# not, or when it rejects the header because a macro or an option of the
+# compile differs from the ones it was compiled with.
+# The alternative is a header of this package's own, with Eigen and rclcpp:
+# -DS10_PCH_DDS_LAYER=ON. Every file of the layer waits for it to be built,
+# which takes three times as long as any of them, so it pays only with one
+# endpoint per translation unit: -DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON.
+option(S10_DDS_PCH "Use the header with rclcpp that s10_control_core precompiles for the DDS interface layer" ON)
+option(S10_PCH_DDS_LAYER "Precompile Eigen/Dense and rclcpp in the drdds package for the DDS interface layer of the S10 SDK code" OFF)
 if(S10_PCH_DDS_LAYER AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
   target_precompile_headers(s10_dds_interfaces PRIVATE
     "${S10_SDK_DIR}/cmake/s10_pch.hpp")
+elseif(S10_DDS_PCH)
+  get_filename_component(_s10_core_build_dir "${CMAKE_BINARY_DIR}/../s10_control_core" ABSOLUTE)
+  set(_s10_pch_text_dir "${CMAKE_CURRENT_BINARY_DIR}/pch")
+  file(MAKE_DIRECTORY "${_s10_pch_text_dir}")
+  configure_file("${S10_SDK_DIR}/cmake/s10_pch_rclcpp.hpp" "${_s10_pch_text_dir}/s10_rclcpp_pch.hpp" COPYONLY)
+  target_compile_options(s10_dds_interfaces PRIVATE
+    "-iquote${_s10_core_build_dir}/dds_pch"
+    "-iquote${_s10_pch_text_dir}"
+    -include s10_rclcpp_pch.hpp
+    -Winvalid-pch)
+  # The files of the layer start as soon as the generated code exists, which
+  # can be before s10_control_core has finished the header: they wait for it,
+  # a few seconds at most (see the script). When it is there, the rule depends
+  # on it, so that it runs again when the header is made again.
+  set(_s10_pch_stamp "${_s10_pch_text_dir}/waited")
+  add_custom_command(OUTPUT "${_s10_pch_stamp}"
+    COMMAND "${CMAKE_COMMAND}"
+            "-DS10_DDS_PCH_DIR=${_s10_core_build_dir}/dds_pch"
+            "-DS10_DDS_PCH_FILE=${_s10_core_build_dir}/dds_pch/s10_rclcpp_pch.hpp.gch"
+            "-DS10_DDS_PCH_WAIT=4"
+            "-DS10_DDS_PCH_STAMP=${_s10_pch_stamp}"
+            "-DS10_DDS_PCH_DEPFILE=${_s10_pch_stamp}.d"
+            -P "${S10_SDK_DIR}/cmake/wait_for_pch.cmake"
+    DEPFILE "${_s10_pch_stamp}.d"
+    VERBATIM)
+  add_custom_target(s10_dds_pch_waited DEPENDS "${_s10_pch_stamp}")
+  add_dependencies(s10_dds_interfaces s10_dds_pch_waited)
 endif()
 
 # ---- batches -----------------------------------------------------------------

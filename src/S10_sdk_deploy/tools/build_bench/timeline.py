@@ -191,6 +191,20 @@ def main():
         print(f"| {target} | {len(files)} | {total:.1f} s | {total / len(files):.2f} s | "
               f"{longest[0]:.2f} s {longest[1]} |")
 
+    # what ran when the files of the DDS interface layer started: they set the
+    # wall time, everything else should run around them, not before
+    layer = sorted((p for p in processes
+                    if p[3] in ("C", "D", "S", "O") and " -c " in " " + p[5] + " "
+                    and target_of(p[5]) == "s10_dds_interfaces"), key=lambda p: p[0])
+    if layer:
+        first = layer[0][0]
+        window = sorted((p for p in processes if first - 0.5 <= p[0] <= first + 8.0), key=lambda p: p[0])
+        print()
+        print(f"the processes that started from half a second before the first compile of s10_dds_interfaces "
+              f"to eight seconds after it ({first:.1f} s to {first + 8:.1f} s), in the order they started:")
+        for start, end, elapsed, kind, label, _command in window[:70]:
+            print(f"  {start:6.2f} s -> {end:6.2f} s  {elapsed:5.2f} s  [{kind}] {label}")
+
     # the Python processes that are not generators (CMake queries, ament
     # scripts): they run one after another while configuring
     calls = collections.OrderedDict()

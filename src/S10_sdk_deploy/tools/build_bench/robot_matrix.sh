@@ -33,6 +33,7 @@ run candidate "$CAND" trace_candidate 1 --trace
 run baseline "$BASE" baseline 3
 run candidate "$CAND" candidate 3
 # the switches, two rounds each
+run candidate "$CAND" no_dds_pch 2 --cmake-arg -DS10_DDS_PCH=OFF
 run candidate "$CAND" batch3 2 --cmake-arg -DS10_ENDPOINT_BATCH_SIZE=3
 run candidate "$CAND" batch1_pch 2 --cmake-arg -DS10_ENDPOINT_BATCH_SIZE=1 --cmake-arg -DS10_PCH_DDS_LAYER=ON
 run candidate "$CAND" core_pch 2 --cmake-arg -DS10_PCH=ON
