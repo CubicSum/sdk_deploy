@@ -33,12 +33,16 @@
 # variable to if(), and the condition would never hold.
 
 macro(find_package)
-  if("${ARGC}" EQUAL 4 AND "${ARGV0}" STREQUAL "Python3" AND "${ARGV1}" STREQUAL "REQUIRED"
+  set(_answered FALSE)
+  if("${ARGC}" EQUAL 4 AND "${ARGV0}" STREQUAL "Python3"
+     AND ("${ARGV1}" STREQUAL "REQUIRED" OR "${ARGV1}" STREQUAL "QUIET")
      AND "${ARGV2}" STREQUAL "COMPONENTS" AND "${ARGV3}" STREQUAL "Interpreter"
      AND TARGET Python3::Interpreter AND Python3_EXECUTABLE)
     set(Python3_FOUND TRUE)
     set(Python3_Interpreter_FOUND TRUE)
-  else()
+    set(_answered TRUE)
+  endif()
+  if(NOT _answered)
     _find_package(${ARGV})
   endif()
 endmacro()

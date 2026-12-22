@@ -33,10 +33,10 @@ jobs:
     timeout-minutes: 120
     env:
       BASE_REF: aebe93a7db39ecfec01af40ba269b8456b733d94
-      # 2 measured rounds while iterating; 3 for the record of a final state.
+      # 3 measured rounds for the record of a state; 1 while iterating.
       # A commit message containing "[quick]" builds the candidate only, once.
       QUICK: ${{ contains(toJson(github.event.head_commit), '[quick]') && '1' || '0' }}
-      ROUNDS: ${{ contains(toJson(github.event.head_commit), '[quick]') && '1' || '2' }}
+      ROUNDS: ${{ contains(toJson(github.event.head_commit), '[quick]') && '1' || '3' }}
     steps:
       - name: Check out the candidate (this branch)
         uses: actions/checkout@v4
