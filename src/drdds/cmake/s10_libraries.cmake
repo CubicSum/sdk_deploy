@@ -180,8 +180,9 @@ function(s10_libraries_wait_for_headers)
   endif()
   if(TARGET ${PROJECT_NAME}_generated)
     add_dependencies(s10_dds_interfaces ${PROJECT_NAME}_generated)
-  else()
-    # 没有批处理（ROSIDL_BATCH=OFF）：头文件由 rosidl_generator_cpp 的库产出
+  elseif(TARGET ${PROJECT_NAME}__rosidl_generator_cpp)
+    # 没有批处理（ROSIDL_BATCH=OFF）：头文件由 rosidl_generator_cpp 的命令产出，
+    # 等它的库目标即等到头文件
     add_dependencies(s10_dds_interfaces ${PROJECT_NAME}__rosidl_generator_cpp)
   endif()
 endfunction()
