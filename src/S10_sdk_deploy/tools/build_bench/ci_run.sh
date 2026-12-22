@@ -88,7 +88,7 @@ trace_reports() {
         {
             echo "definitions of the layer as CMake writes them:"
             sed -n 's/^CXX_DEFINES = //p' "$layer/flags.make"
-            unit=$(ls "$layer"/Unity/unity_endpoint_*.cxx 2>/dev/null | head -1)
+            unit=$(ls "$layer"/Unity/unity_endpoint*.cxx 2>/dev/null | head -1)
             if [ -n "$unit" ]; then
                 touch "$unit"
                 (cd "$OUT/ws_${tag}_r1/build/drdds" && make CXX_COMPILER_LAUNCHER="$BENCH_DIR/nowarn.sh" \
@@ -102,6 +102,15 @@ trace_reports() {
             grep -rn "ROS_PACKAGE_NAME" "$ROS_ROOT/share" --include="*.cmake" 2>/dev/null | head -5 | cut -c1-260
         } > "$OUT/logs/${tag}_r1_pch_check.txt" 2>&1 \
             || echo "==> the check of the precompiled header of $tag failed (rc=$?); continuing" >&2
+    fi
+    # the round trip through the endpoints of the DDS interface layer of this
+    # workspace: a message of every topic the SDK subscribes to, and one the
+    # SDK publishes, on the middleware of the container. It must work for the
+    # candidate; for an experiment it is recorded.
+    if [ -f "$OUT/ws_${tag}_r1/install/setup.bash" ]; then
+        "$BENCH_DIR/endpoint_roundtrip.sh" "$OUT/ws_${tag}_r1" > "$OUT/logs/${tag}_r1_roundtrip.txt" 2>&1 \
+            || { echo "==> the round trip through the endpoints of $tag failed (see ${tag}_r1_roundtrip.txt)" >&2
+                 case "$tag" in trace_variant*) ;; *) ROUNDTRIP_FAILED=1 ;; esac; }
     fi
 }
 
@@ -203,3 +212,7 @@ fi
 # ---- 4. summary --------------------------------------------------------------
 
 python3 "$BENCH_DIR/summarize.py" < "$OUT/results.tsv" | tee "$OUT/summary.md"
+if [ "${ROUNDTRIP_FAILED:-0}" = 1 ]; then
+    echo "==> FAILED: the round trip through the endpoints of the DDS interface layer did not pass (logs/*_roundtrip.txt)" >&2
+    exit 1
+fi
