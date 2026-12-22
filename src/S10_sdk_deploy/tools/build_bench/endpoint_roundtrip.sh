@@ -15,7 +15,7 @@ SDK=""
 for candidate in "$WS"/src/S10_sdk_deploy "$WS"/src/s10_sdk_deploy; do
     [ -f "$candidate/interface/robot/hardware/dds_endpoints.hpp" ] && SDK=$candidate
 done
-[ -n "$SDK" ] || { echo "no S10_sdk_deploy in $WS/src" >&2; exit 2; }
+[ -n "$SDK" ] || { echo "no S10_sdk_deploy with endpoint factories (interface/robot/hardware/dds_endpoints.hpp) in $WS/src: the round trip does not apply to this tree" >&2; exit 2; }
 
 set +u
 # shellcheck disable=SC1091

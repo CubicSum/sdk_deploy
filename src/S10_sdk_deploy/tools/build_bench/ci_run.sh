@@ -106,11 +106,19 @@ trace_reports() {
     # the round trip through the endpoints of the DDS interface layer of this
     # workspace: a message of every topic the SDK subscribes to, and one the
     # SDK publishes, on the middleware of the container. It must work for the
-    # candidate; for an experiment it is recorded.
+    # candidate; for an experiment it is recorded. The baseline has no
+    # endpoint factories to run it through (exit 2 of the script): recorded.
     if [ -f "$OUT/ws_${tag}_r1/install/setup.bash" ]; then
-        "$BENCH_DIR/endpoint_roundtrip.sh" "$OUT/ws_${tag}_r1" > "$OUT/logs/${tag}_r1_roundtrip.txt" 2>&1 \
-            || { echo "==> the round trip through the endpoints of $tag failed (see ${tag}_r1_roundtrip.txt)" >&2
-                 case "$tag" in trace_variant*) ;; *) ROUNDTRIP_FAILED=1 ;; esac; }
+        rc=0
+        "$BENCH_DIR/endpoint_roundtrip.sh" "$OUT/ws_${tag}_r1" > "$OUT/logs/${tag}_r1_roundtrip.txt" 2>&1 || rc=$?
+        if [ "$rc" != 0 ]; then
+            if [ "$rc" = 2 ] && [ "${tag#trace_baseline}" != "$tag" ]; then
+                echo "==> the baseline has no endpoint factories: no round trip to run for $tag" >&2
+            else
+                echo "==> the round trip through the endpoints of $tag failed (see ${tag}_r1_roundtrip.txt)" >&2
+                case "$tag" in trace_variant*) ;; *) ROUNDTRIP_FAILED=1 ;; esac
+            fi
+        fi
     fi
 }
 
