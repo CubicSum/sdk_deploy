@@ -39,9 +39,9 @@ foreach(_definition IN LISTS S10_DDS_PCH_RCLCPP_DEFINITIONS)
   endif()
   list(APPEND _define_flags "-D${_definition}")
 endforeach()
-# ROS_PACKAGE_NAME, as the module that defines it for the package writes it on
-# the command line of every file: the quotes are escaped
-list(APPEND _define_flags "-DROS_PACKAGE_NAME=\\\"${S10_DDS_PCH_PACKAGE}\\\"")
+# ROS_PACKAGE_NAME, as ament_cmake_ros defines it for the package on the
+# command line of every file: the name in quotes
+list(APPEND _define_flags "-DROS_PACKAGE_NAME=\"${S10_DDS_PCH_PACKAGE}\"")
 set(_include_flags "")
 foreach(_dir IN LISTS S10_DDS_PCH_RCLCPP_INCLUDE_DIRS)
   if(_dir MATCHES "^\\$<")

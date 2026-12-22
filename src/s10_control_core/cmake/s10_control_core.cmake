@@ -18,40 +18,46 @@ include("${S10_SDK_DIR}/cmake/s10_compile_settings.cmake")
 option(S10_PCH "Precompile Eigen/Dense for the control core of the S10 SDK code" OFF)
 option(S10_UNITY_BUILD "Compile the small files of the S10 SDK code in batches" ON)
 
-# ---- the precompiled header of the DDS interface layer ------------------------
+# ---- the precompiled header of the DDS interface layer (an experiment) -------
 # The files of the SDK with an rclcpp endpoint are the longest of the build,
 # and they can start only once drdds has generated its code, at the end of its
-# configure run. This package is built at the same time as drdds and has
-# nothing to do in its first second: it compiles the header with rclcpp for
-# those files meanwhile (seven seconds on the arm64 runner of the bench), so
-# that the header is there when they start. Parsing rclcpp is a fifth of the
-# time of each of them. drdds takes the header from this package's build
-# directory through its include path (see ../drdds/cmake/s10_dds_interfaces.cmake);
-# when it is not there, or when GCC rejects it because a macro or an option of
-# the compile differs, those files parse rclcpp themselves, as they would
-# without this.
+# configure run. Parsing rclcpp is a fifth of the time of each of them. With
+# S10_DDS_PCH this package, built at the same time as drdds, compiles the
+# header with rclcpp for those files while drdds is being configured, so that
+# the header is there when they start. drdds takes the header from this
+# package's build directory through its include path (see
+# ../drdds/cmake/s10_dds_interfaces.cmake); when it is not there, or when GCC
+# rejects it because a macro or an option of the compile differs, those files
+# parse rclcpp themselves, as they would without this.
 #
 # The header is compiled with the settings of the layer: the settings that
 # s10_library_compile_settings() gives a target, and the macros and include
 # paths that rclcpp gives every target that links it. Those are the same
 # installed targets here as in drdds, and CMake evaluates them when it
 # generates the build (rclcpp.cmake below), so that they are the ones on the
-# command line of the layer. ROS_PACKAGE_NAME, which the package that compiles
-# the layer defines with its name, is added by hand. GCC uses a precompiled
-# header only when every macro and every option of the compile is the one it
-# was compiled with; when one differs it says so and compiles the header as
-# text. The header is first in the build of this package, so that it starts at
-# once. cmake/build_pch.cmake runs the compiler.
-option(S10_DDS_PCH "Compile the header with rclcpp for the DDS interface layer of the S10 SDK" ON)
+# command line of the layer. ROS_PACKAGE_NAME, which ament_cmake_ros defines
+# with the name of the package that compiles the layer, is added by hand. GCC
+# uses a precompiled header only when every macro and every option of the
+# compile is the one it was compiled with; when one differs it says so and
+# compiles the header as text. The header is first in the build of this
+# package, so that it starts at once. cmake/build_pch.cmake runs the compiler.
+#
+# Off by default. On the arm64 runner of the bench (four cores) the header is
+# built in 13.7 s while contending with the files of this package and with
+# the generators of drdds, a 274 MB file: the build took 6 s longer with it
+# than without. It could pay on the S10, with eight cores, when the header is
+# ready before the files of the layer start and nothing else waits for it:
+# -DS10_DDS_PCH=ON, measured with the bench (tag no_dds_pch is without it).
+option(S10_DDS_PCH "Compile the header with rclcpp for the DDS interface layer of the S10 SDK" OFF)
 if(S10_DDS_PCH)
   if(TARGET rclcpp::rclcpp)
     set(_dds_pch_rclcpp rclcpp::rclcpp)
   else()
     set(_dds_pch_rclcpp rclcpp)
   endif()
-  # The package that compiles the layer, drdds, defines ROS_PACKAGE_NAME with
-  # its own name on the command line of every file; the header has to be
-  # compiled with the same macro.
+  # ament_cmake_ros, loaded by the generator modules of rosidl, defines
+  # ROS_PACKAGE_NAME with the name of the package that compiles the layer; the
+  # header has to be compiled with the same macro
   set(S10_DDS_PCH_PACKAGE "drdds")
   set(S10_DDS_PCH_DIR "${CMAKE_CURRENT_BINARY_DIR}/dds_pch")
   set(S10_DDS_PCH_HEADER "${S10_DDS_PCH_DIR}/s10_rclcpp_pch.hpp")

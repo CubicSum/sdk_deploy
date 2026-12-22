@@ -88,11 +88,11 @@ trace_reports() {
         {
             echo "definitions of the layer as CMake writes them:"
             sed -n 's/^CXX_DEFINES = //p' "$layer/flags.make"
-            unit="$layer/Unity/unity_endpoint_0_cxx.cxx"
-            if [ -f "$unit" ]; then
+            unit=$(ls "$layer"/Unity/unity_endpoint_*.cxx 2>/dev/null | head -1)
+            if [ -n "$unit" ]; then
                 touch "$unit"
                 (cd "$OUT/ws_${tag}_r1/build/drdds" && make CXX_COMPILER_LAUNCHER="$BENCH_DIR/nowarn.sh" \
-                    "CMakeFiles/s10_dds_interfaces.dir/Unity/unity_endpoint_0_cxx.cxx.o" 2>&1 |
+                    "CMakeFiles/s10_dds_interfaces.dir/Unity/$(basename "$unit").o" 2>&1 |
                     grep -i -m8 "pch\|precompiled\|error")
                 echo "names the dependency file of the object (the header is taken when the .gch is in it and the headers of rclcpp are not):"
                 echo "   .gch: $(grep -c "s10_rclcpp_pch.hpp.gch" "${unit}.o.d" 2>/dev/null)   headers of rclcpp: $(grep -c "/rclcpp/" "${unit}.o.d" 2>/dev/null)"

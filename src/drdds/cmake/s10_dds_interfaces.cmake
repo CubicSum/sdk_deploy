@@ -14,9 +14,8 @@
 # compiled S10_ENDPOINT_BATCH_SIZE per translation unit: much of what rclcpp
 # instantiates for an endpoint does not depend on the message type, so several
 # endpoints in one translation unit cost far less than apart; the larger the
-# batch, the fewer translation units run in parallel. The layer takes the
-# precompiled header of rclcpp that s10_control_core builds meanwhile, see
-# S10_DDS_PCH and S10_PCH_DDS_LAYER below.
+# batch, the fewer translation units run in parallel. No precompiled header by
+# default: S10_DDS_PCH and S10_PCH_DDS_LAYER below are the two ways to have one.
 #
 # S10_SDK_DIR must name the S10 SDK directory before the module is included.
 # The module is included at the scope of the package's CMakeLists.txt; the
@@ -73,20 +72,23 @@ else()
 endif()
 
 # ---- precompiled header ------------------------------------------------------
-# By default the layer takes the header with rclcpp that s10_control_core
-# compiles while this package is being configured and its code generated (see
-# ../../s10_control_core/cmake/s10_control_core.cmake). colcon builds the two
-# packages at the same time and puts their build directories side by side, so
-# that directory is known here; it goes first in the quote include path, and
-# the same header as text, in the build directory of this package, after it.
-# GCC takes the precompiled header when it finds it, and the text when it does
-# not, or when it rejects the header because a macro or an option of the
-# compile differs from the ones it was compiled with.
-# The alternative is a header of this package's own, with Eigen and rclcpp:
+# None by default: every file of the layer parses what it needs itself, in
+# parallel, as soon as make runs (the layer only waits for the generated
+# headers). With -DS10_DDS_PCH=ON the layer takes the header with rclcpp that
+# s10_control_core compiles while this package is being configured and its
+# code generated (see ../../s10_control_core/cmake/s10_control_core.cmake):
+# colcon builds the two packages at the same time and puts their build
+# directories side by side, so that directory is known here; it goes first in
+# the quote include path, and the same header as text, in the build directory
+# of this package, after it. GCC takes the precompiled header when it finds
+# it, and the text when it does not, or when it rejects the header because a
+# macro or an option of the compile differs from the ones it was compiled
+# with. On the bench this cost more than it saved; see the other module.
+# A third way is a header of this package's own, with Eigen and rclcpp:
 # -DS10_PCH_DDS_LAYER=ON. Every file of the layer waits for it to be built,
 # which takes three times as long as any of them, so it pays only with one
 # endpoint per translation unit: -DS10_ENDPOINT_BATCH_SIZE=1 -DS10_PCH_DDS_LAYER=ON.
-option(S10_DDS_PCH "Use the header with rclcpp that s10_control_core precompiles for the DDS interface layer" ON)
+option(S10_DDS_PCH "Use the header with rclcpp that s10_control_core precompiles for the DDS interface layer" OFF)
 option(S10_PCH_DDS_LAYER "Precompile Eigen/Dense and rclcpp in the drdds package for the DDS interface layer of the S10 SDK code" OFF)
 if(S10_PCH_DDS_LAYER AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
   target_precompile_headers(s10_dds_interfaces PRIVATE
@@ -110,7 +112,7 @@ elseif(S10_DDS_PCH)
     COMMAND "${CMAKE_COMMAND}"
             "-DS10_DDS_PCH_DIR=${_s10_core_build_dir}/dds_pch"
             "-DS10_DDS_PCH_FILE=${_s10_core_build_dir}/dds_pch/s10_rclcpp_pch.hpp.gch"
-            "-DS10_DDS_PCH_WAIT=4"
+            "-DS10_DDS_PCH_WAIT=2"
             "-DS10_DDS_PCH_STAMP=${_s10_pch_stamp}"
             "-DS10_DDS_PCH_DEPFILE=${_s10_pch_stamp}.d"
             -P "${S10_SDK_DIR}/cmake/wait_for_pch.cmake"
