@@ -16,7 +16,8 @@ add_compile_options(-fPIC)
 
 # 配置选项
 set(BUILD_PLATFORM "x86" CACHE STRING "Target platform (x86 or arm)")
-# 预编译头：Eigen 和 rclcpp 只解析一次，而不是每个 .cpp 各解析一次
+# 预编译头：Eigen 和 rclcpp 只解析一次（cmake/s10_pch.hpp），而不是每个 .cpp 各解析一次。
+# CMake 按源目录解析不带路径的写法（如 "Eigen/Dense"），所以要指向一个真实存在的头文件
 option(S10_PCH "Precompile Eigen/Dense and rclcpp for the S10 SDK targets" ON)
 
 if(BUILD_PLATFORM STREQUAL "arm")
@@ -87,8 +88,7 @@ ament_target_dependencies(s10_dds_interfaces
 
 if(S10_PCH AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
   target_precompile_headers(s10_dds_interfaces PRIVATE
-    Eigen/Dense
-    rclcpp/rclcpp.hpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_pch.hpp"
   )
 endif()
 
