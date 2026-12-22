@@ -80,6 +80,10 @@ install(TARGETS s10_dds_interfaces
   EXPORT export_s10_dds_interfaces
   ARCHIVE DESTINATION lib)
 
+# 这两行必须在本文件的作用域里（宏往所在作用域的变量里登记导出集，放进函数里会随函数一起消失）
+ament_export_targets(export_s10_dds_interfaces HAS_LIBRARY_TARGET)
+ament_export_dependencies(rclcpp std_msgs)
+
 function(s10_dds_interfaces_wait_for_headers)
   if(NOT TARGET s10_dds_interfaces)
     return()
@@ -91,6 +95,4 @@ function(s10_dds_interfaces_wait_for_headers)
     # 没有批处理（ROSIDL_BATCH=OFF）：头文件由 rosidl_generator_cpp 的库产出
     add_dependencies(s10_dds_interfaces ${PROJECT_NAME}__rosidl_generator_cpp)
   endif()
-  ament_export_targets(export_s10_dds_interfaces HAS_LIBRARY_TARGET)
-  ament_export_dependencies(rclcpp std_msgs)
 endfunction()

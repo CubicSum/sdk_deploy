@@ -122,19 +122,24 @@ add_executable(rl_deploy
 add_library(onnxruntime SHARED IMPORTED)
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${THIRD_PARTY}/onnxruntime//${BUILD_PLATFORM}/lib/libonnxruntime.so")
 
-# 链接顺序：先是静态库，再是它们用到的库
+# 链接顺序：GNU ld 从左到右解析静态库，依赖别人的静态库在前，被依赖的在后，共享库最后。
+# s10_dds_interfaces 用到 s10_control_core；s10_control_core 用到 s10_policy_gains 和 onnxruntime
 target_link_libraries(rl_deploy
   ${_dds_interfaces}
-  s10_policy_gains
 )
-# rclcpp、std_msgs、drdds 生成的库和 s10_control_core 跟在静态库后面
+if(DEFINED s10_control_core_TARGETS)
+  target_link_libraries(rl_deploy ${s10_control_core_TARGETS})
+else()
+  ament_target_dependencies(rl_deploy s10_control_core)
+endif()
+# rclcpp、std_msgs 和 drdds 生成的库
 ament_target_dependencies(rl_deploy
   rclcpp
   std_msgs
   drdds
-  s10_control_core
 )
 target_link_libraries(rl_deploy
+  s10_policy_gains
   interface
   onnxruntime
   -lpthread
