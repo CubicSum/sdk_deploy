@@ -16,18 +16,26 @@ recorded to show which files were compiled again.
 
 ## On the robot (or any board with ROS 2 installed)
 
+The scripts are in this branch only, so run them from here for both trees:
+
 ```bash
 source /opt/ros/$ROS_DISTRO/setup.bash          # jazzy on the S10
-cd ~/S10_sdk_deploy                             # the workspace from the SDK README
+git clone -b perf/s10-build-bounty2 <this repository> && cd sdk_deploy
+git worktree add ../sdk_deploy-base aebe93a7     # the original SDK
+B=src/S10_sdk_deploy/tools/build_bench
 
 # original SDK: kp / kd live in run_policy/s10_policy_runner.hpp
-tools/build_bench/bench.sh --src src --mode baseline  --tag baseline  --out ~/bench-out
+bash $B/bench.sh --src ../sdk_deploy-base/src --mode baseline --tag baseline --out ~/bench-out
 
 # optimized SDK: kp / kd live in run_policy/s10_policy_gains.cpp
-tools/build_bench/bench.sh --src src --mode candidate --tag candidate --out ~/bench-out
+bash $B/bench.sh --src src --mode candidate --tag candidate --out ~/bench-out
 
-python3 src/S10_sdk_deploy/tools/build_bench/summarize.py < ~/bench-out/results.tsv
+python3 $B/summarize.py < ~/bench-out/results.tsv
 ```
+
+`results.tsv` has the wall time and the CPU time (user + system of everything
+colcon started) of every build; `results.tsv`, `summary.md` and `logs/` are
+what a comparison needs.
 
 Options: `--rounds N` (default 3), `--jobs N` to pin the parallel jobs for both
 trees (default: all CPUs, as colcon does), `--platform arm|x86` (default `arm`),
@@ -58,7 +66,9 @@ docker run --rm -v "$PWD:/ws" -w /ws \
 
 `.github/workflows/s10-build-bench.yml` does exactly this on every push to a
 `perf/**` branch, with the baseline checked out from the upstream commit the
-branch is based on.
+branch is based on. With `QUICK=1` (the workflow sets it for a commit whose
+message contains the tag `[quick]`) `ci_run.sh` builds the candidate only,
+one traced and one measured round: a look at a change in a few minutes.
 
 Container and cloud timings are not S10 timings. They show whether the build
 passes on Ubuntu 24.04 / ROS 2 Jazzy / GCC 13, whether kp / kd take effect, and

@@ -115,7 +115,7 @@ ros2 run s10_sdk_deploy rl_deploy
 
 ### 4.4. Real-Robot Gamepad Controls
 
-The real-robot deployment supports gamepad control. The gamepad is currently selected in [`main.cpp`](main.cpp) by constructing the state machine with `RemoteCommandType::kGamepad`. To switch the input method, edit the gamepad and keyboard state-machine construction lines in that file, then rebuild the workspace.
+The real-robot deployment supports gamepad control. The input method is chosen where the state machine is constructed, in [`src/s10_deploy.cpp`](src/s10_deploy.cpp) (`RemoteCommandType::kGamepad` for the gamepad, `kKeyBoard` for the keyboard; `main.cpp` only calls it). To switch the input method, edit the state-machine construction lines in that file, then rebuild the workspace.
 
 | Input | Action |
 | --- | --- |
@@ -130,3 +130,9 @@ The real-robot deployment supports gamepad control. The gamepad is currently sel
 
 The `kp` and `kd` applied to the RL policy are set in
 [`run_policy/s10_policy_gains.cpp`](run_policy/s10_policy_gains.cpp): one line per gain, `(hipx, hipy, knee, wheel)` for a leg, shared by the four legs. Edit the values and rebuild as in Section 4.2. Only that file is compiled again before `rl_deploy` is relinked, and the gains in effect are printed when the policy starts.
+
+### 4.6 How the Build Is Organised
+
+The build command and the sources are the same as before; what changed is how the sources are grouped and scheduled. The C++ code of the SDK is compiled into two static libraries, `s10_control_core` (the state machine, the inputs and the policy) and `s10_dds_interfaces` (the rclcpp endpoints and the DDS interface), by `src/drdds/cmake/s10_libraries.cmake`. The `drdds` package builds them together with the code it generates from the message definitions, behind one precompiled header for Eigen and rclcpp; `s10_sdk_deploy` itself only compiles `main.cpp` and links `rl_deploy`. Headers only declare, so the files can be compiled in parallel; the small files are compiled in batches and every rclcpp endpoint has a file of its own. `tools/build_bench/` measures both builds (see its README).
+
+Every change can be switched off from the command line: `-DS10_PCH=OFF` without the precompiled header, `-DS10_UNITY_BUILD=OFF` one file per translation unit, `-DROSIDL_BATCH=OFF` runs the rosidl generators as before, `-DDRDDS_UNITY_BUILD=OFF` compiles the generated type support code one file per unit, and `-DDRDDS_WITH_S10_LIBRARIES=OFF` makes `s10_sdk_deploy` compile the two libraries itself.
