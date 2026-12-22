@@ -9,7 +9,7 @@ This repository contains the robotics control SDK, currently supporting Lite3, M
 
  The repository is structured as follows:
 
-- `src/drdds`: The drdds communication format used by the SDK.
+- `src/drdds`: The drdds communication format used by the SDK. The package also builds `s10_dds_interfaces`, the DDS interface layer of the S10 SDK, which only needs the generated headers and compiles alongside the drdds libraries.
 
 ### 1.1. Lite3
 
@@ -55,7 +55,7 @@ See the [Contributors](Contributors.md) page for a list of contributors.
 
 仓库结构如下：
 
-- `src/drdds`：SDK使用的drdds通信格式。
+- `src/drdds`：SDK使用的drdds通信格式。这个包同时编译 S10 SDK 的 DDS 接口层 `s10_dds_interfaces`，它只依赖生成的头文件，与 drdds 的库同时构建。
 
 ### 3.1. Lite3
 

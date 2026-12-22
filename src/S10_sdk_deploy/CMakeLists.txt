@@ -36,6 +36,7 @@ find_package(s10_control_core REQUIRED)
 set(THIRD_PARTY ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 
 include_directories(
+  ${CMAKE_CURRENT_SOURCE_DIR}
   include/types
   include/utils
   interface/robot
@@ -62,34 +63,50 @@ set(CMAKE_INSTALL_RPATH
   ../lib/onnxruntime/
 )
 
-# 这里只编译依赖 drdds 消息的部分：DDS 接口和装配状态机的入口。
-# 头文件只保留声明，各文件可以并行编译；每个话题的 rclcpp 端点各占一个翻译单元
-# （见 interface/robot/hardware/dds_endpoints.hpp）。
-# rclcpp 和 Eigen 只解析一次：预编译头在编译这些文件之前生成
-add_library(s10_dds_interfaces STATIC
-  src/dds_interface.cpp
-  src/s10_interface.cpp
-  src/dds_command_interface.cpp
-  src/dds_endpoint_joints_cmd.cpp
-  src/dds_endpoint_joints_data.cpp
-  src/dds_endpoint_imu_data.cpp
-  src/dds_endpoint_battery_data.cpp
-  src/dds_endpoint_steer.cpp
-  src/dds_endpoint_gamepad_key.cpp
-  src/qw_state_machine.cpp
-)
-
-ament_target_dependencies(s10_dds_interfaces
-  rclcpp
-  std_msgs
-  drdds
-  s10_control_core
-)
-
-if(S10_PCH AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
-  target_precompile_headers(s10_dds_interfaces PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_pch.hpp"
+# rl_deploy 的 DDS 接口层（rclcpp 端点、状态机的装配和运行）由 drdds 包编译：它只用到 drdds
+# 生成的头文件，所以能和 drdds 自己的库同时编译，见 ../drdds/cmake/s10_dds_interfaces.cmake。
+# 安装的 drdds 不带这一层时（例如上游的 drdds），在这里编译：头文件只保留声明，各文件并行编译，
+# 每个话题的 rclcpp 端点各占一个翻译单元（见 interface/robot/hardware/dds_endpoints.hpp）。
+set(_dds_interfaces "")
+if(DEFINED drdds_TARGETS)
+  foreach(_target IN LISTS drdds_TARGETS)
+    if(_target STREQUAL "s10_dds_interfaces" OR _target MATCHES "::s10_dds_interfaces$")
+      set(_dds_interfaces "${_target}")
+    endif()
+  endforeach()
+endif()
+if(_dds_interfaces STREQUAL "")
+  message(STATUS "s10_sdk_deploy: the DDS interface layer is compiled here; the drdds package does not provide it")
+  add_library(s10_dds_interfaces STATIC
+    src/s10_deploy.cpp
+    src/dds_interface.cpp
+    src/s10_interface.cpp
+    src/dds_command_interface.cpp
+    src/dds_endpoint_joints_cmd.cpp
+    src/dds_endpoint_joints_data.cpp
+    src/dds_endpoint_imu_data.cpp
+    src/dds_endpoint_battery_data.cpp
+    src/dds_endpoint_steer.cpp
+    src/dds_endpoint_gamepad_key.cpp
+    src/qw_state_machine.cpp
   )
+
+  ament_target_dependencies(s10_dds_interfaces
+    rclcpp
+    std_msgs
+    drdds
+    s10_control_core
+  )
+
+  # Eigen 和 rclcpp 只解析一次：预编译头 cmake/s10_pch.hpp 在编译这些文件之前生成
+  if(S10_PCH AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
+    target_precompile_headers(s10_dds_interfaces PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_pch.hpp"
+    )
+  endif()
+  set(_dds_interfaces s10_dds_interfaces)
+else()
+  message(STATUS "s10_sdk_deploy: the DDS interface layer comes from the drdds package (${_dds_interfaces})")
 endif()
 
 # 策略 kp / kd 默认值放在独立的翻译单元和库里：调参时只需重编这一个文件再重新链接
@@ -97,6 +114,7 @@ add_library(s10_policy_gains STATIC
   run_policy/s10_policy_gains.cpp
 )
 
+# 入口只有 main()：状态机在库里创建和运行（src/s10_deploy.cpp），这个文件不用解析 rclcpp
 add_executable(rl_deploy
   main.cpp
 )
@@ -104,32 +122,27 @@ add_executable(rl_deploy
 add_library(onnxruntime SHARED IMPORTED)
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${THIRD_PARTY}/onnxruntime//${BUILD_PLATFORM}/lib/libonnxruntime.so")
 
-# rclcpp、std_msgs、drdds 和 s10_control_core 由 s10_dds_interfaces 带给 rl_deploy
-if(BUILD_PLATFORM STREQUAL "arm")
-  target_link_libraries(rl_deploy
-    s10_dds_interfaces
-    s10_policy_gains
-    interface
-    onnxruntime
-    -lpthread
-    -lm
-    -lrt
-    -ldl
-    -lstdc++
-  )
-else()
-  target_link_libraries(rl_deploy
-    s10_dds_interfaces
-    s10_policy_gains
-    interface
-    onnxruntime
-    -lpthread
-    -lm
-    -lrt
-    -ldl
-    -lstdc++
-  )
-endif()
+# 链接顺序：先是静态库，再是它们用到的库
+target_link_libraries(rl_deploy
+  ${_dds_interfaces}
+  s10_policy_gains
+)
+# rclcpp、std_msgs、drdds 生成的库和 s10_control_core 跟在静态库后面
+ament_target_dependencies(rl_deploy
+  rclcpp
+  std_msgs
+  drdds
+  s10_control_core
+)
+target_link_libraries(rl_deploy
+  interface
+  onnxruntime
+  -lpthread
+  -lm
+  -lrt
+  -ldl
+  -lstdc++
+)
 
 
 install(TARGETS rl_deploy

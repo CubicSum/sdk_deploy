@@ -17,7 +17,7 @@ BUCKET = 0.5  # seconds per timeline cell
 KINDS = collections.OrderedDict([
     ("G", "rosidl generators (Python)"),
     ("P", "other Python processes"),
-    ("S", "compile s10_sdk_deploy"),
+    ("S", "compile rl_deploy, s10_dds_interfaces, interface"),
     ("C", "compile s10_control_core"),
     ("D", "compile generated drdds code"),
     ("L", "link"),
@@ -45,7 +45,8 @@ def classify(command):
         target = next((w for i, w in enumerate(words) if words[i - 1] == "-o" and i > 0), "")
         if "s10_control_core" in target:
             return "C", target.rsplit("/", 1)[-1]
-        if "rl_deploy" in target or "s10_sdk_deploy" in target or "interface.dir" in target:
+        if "rl_deploy" in target or "s10_sdk_deploy" in target or "interface.dir" in target \
+                or "s10_dds_interfaces" in target or "s10_policy_gains" in target:
             return "S", target.rsplit("/", 1)[-1]
         return "D", target.rsplit("/", 1)[-1]
     return "O", program
