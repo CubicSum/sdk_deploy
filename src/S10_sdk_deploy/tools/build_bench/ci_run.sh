@@ -54,17 +54,22 @@ job_args=()
 
 if [ "${SKIP_TRACE:-0}" != 1 ]; then
     # The traced rounds only collect diagnostics: a problem with the timing
-    # wrappers must not stop the measured rounds.
+    # wrappers must not stop the measured rounds. Their workspaces are kept
+    # for the comparison of the generated code below.
     for tree in "baseline:$BASE_SRC" "candidate:$CAND_SRC"; do
         mode=${tree%%:*}
         bash "$BENCH_DIR/bench.sh" --src "${tree#*:}" --mode "$mode" --tag "trace_$mode" --rounds 1 --trace \
-            --out "$OUT" || echo "==> traced round for $mode failed (rc=$?); continuing"
+            --keep --out "$OUT" || echo "==> traced round for $mode failed (rc=$?); continuing"
     done
     for f in "$OUT"/logs/trace_*_cc.log; do
         [ -f "$f" ] || continue
         sort -t "$(printf '\t')" -k2,2nr "$f" | sed -n '1,40p' > "${f%.log}_top.txt"
         python3 "$BENCH_DIR/timeline.py" < "$f" > "${f%.log}_timeline.txt"
     done
+    "$BENCH_DIR/compare_generated.sh" \
+        "$OUT/ws_trace_baseline_r1" "$OUT/ws_trace_candidate_r1" > "$OUT/logs/compare_generated.txt" \
+        || echo "==> comparing the generated code failed (rc=$?); continuing" >&2
+    rm -rf "$OUT"/ws_trace_*
 fi
 
 # ---- 3. measured rounds (alternating order) ---------------------------------

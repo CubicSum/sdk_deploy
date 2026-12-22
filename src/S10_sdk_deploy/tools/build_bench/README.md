@@ -44,7 +44,10 @@ with a warm compiler cache: `ccache` in `PATH` is reported with a warning.
 ## In a container (GitHub Actions or locally)
 
 `ci_run.sh` compares a baseline and a candidate tree inside
-`ros:jazzy-ros-base` on arm64:
+`ros:jazzy-ros-base` on arm64. It first runs one traced round per tree
+(`--trace`, which also fixes `PYTHONHASHSEED` so that generated files are
+comparable) and checks with `compare_generated.sh` that the code rosidl
+generated for `drdds` is the same in both trees:
 
 ```bash
 docker run --rm -v "$PWD:/ws" -w /ws \

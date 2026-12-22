@@ -77,6 +77,11 @@ jobs:
             echo "## Benchmark summary"
             cat bench-out/summary.md 2>/dev/null || echo "_The benchmark did not get as far as a summary._"
             echo
+            echo "## Generated code of drdds: candidate against the stock build"
+            echo '```'
+            cat bench-out/logs/compare_generated.txt 2>/dev/null || echo "_no comparison was made_"
+            echo '```'
+            echo
             echo "<details><summary>Last 150 lines of the benchmark output</summary>"
             echo
             echo '```'
@@ -114,7 +119,7 @@ jobs:
         if: always()
         run: |
           cat bench-output.log 2>/dev/null || true
-          for f in bench-out/results.tsv bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
+          for f in bench-out/results.tsv bench-out/logs/compare_generated.txt bench-out/logs/trace_*_cc_top.txt bench-out/logs/*_environment.log; do
             [ -f "$f" ] || continue
             echo "===== $f ====="
             cat "$f"

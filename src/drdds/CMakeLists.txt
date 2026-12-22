@@ -31,11 +31,17 @@ list(TRANSFORM MSG_FILES PREPEND "msg/")
 file(GLOB_RECURSE SRV_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/srv" "srv/*.srv")
 list(TRANSFORM SRV_FILES PREPEND "srv/")
 
+# The rosidl generators run in one process tree instead of one process each:
+# the IDL files are parsed once and the generators share that work, see
+# cmake/rosidl_batch.cmake. -DROSIDL_BATCH=OFF runs them as before.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/rosidl_batch.cmake")
+rosidl_batch_begin()
 rosidl_generate_interfaces(${PROJECT_NAME}
   ${MSG_FILES}
   ${SRV_FILES}
   DEPENDENCIES geometry_msgs std_msgs sensor_msgs
 )
+rosidl_batch_end()
 
 ament_export_dependencies(rosidl_default_runtime)
 ament_package()

@@ -121,12 +121,18 @@ build_once() {
     fi
     local t0 t1 rc=0 log="$OUT/logs/${TAG}_${label}.log"
     state "$TAG $label before"
+    if [ "$TRACE" = 1 ]; then
+        # The include order of the generated C code follows the interpreter's
+        # hash seed; fixing it makes the generated files of two builds comparable.
+        export PYTHONHASHSEED=0
+    fi
     t0=$(now)
     BENCH_CC_LOG="$OUT/logs/${TAG}_${label}_cc.log" \
         colcon build --packages-up-to s10_sdk_deploy --cmake-args "${cmake_args[@]}" \
             --parallel-workers "$JOBS" > "$log" 2>&1 || rc=$?
     t1=$(now)
     state "$TAG $label after"
+    unset PYTHONHASHSEED
     if [ "$rc" != 0 ]; then
         echo "BUILD FAILED ($TAG $label, rc=$rc). Last lines of the log:" >&2
         tail -n 40 "$log" >&2

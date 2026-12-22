@@ -1,0 +1,273 @@
+# Copyright 2026 DeepRobotics
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+#
+# Run the rosidl generators of one interface package in one process tree.
+#
+# The stock build starts a Python interpreter for every generator, and each of
+# them imports its modules and parses every IDL file again. With this module
+# the generator commands that the generators' own CMake code registers are
+# collected and replaced by a single command that runs rosidl_batch.py. That
+# script parses the IDL files once and runs the unmodified generator scripts
+# with the arguments they were given, in forked workers that share the parsed
+# files. Every generator runs; nothing is generated differently.
+#
+# Usage, in the package that defines the interfaces:
+#   include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/rosidl_batch.cmake")
+#   rosidl_batch_begin()
+#   rosidl_generate_interfaces(${PROJECT_NAME} ...)
+#   rosidl_batch_end()
+#
+# -DROSIDL_BATCH=OFF leaves the generator commands exactly as the stock build
+# registers them. If the batch script does not pass its self test on this
+# system, the original commands are added unchanged.
+
+option(ROSIDL_BATCH "Run the rosidl generators of this package in one process" ON)
+set(ROSIDL_BATCH_JOBS "" CACHE STRING
+  "Generators rosidl_batch runs at the same time (default: as many as there are)")
+
+set(_rosidl_batch_collecting FALSE)
+set(_rosidl_batch_dir "")
+set(_rosidl_batch_package "")
+
+# Escape a value for a double quoted CMake string literal; the escaped ';'
+# keeps an argument that contains semicolons in one piece when the literal is
+# read back by include().
+function(_rosidl_batch_cmake_literal out value)
+  set(_v "${value}")
+  string(REPLACE "\\" "\\\\" _v "${_v}")
+  string(REPLACE "\"" "\\\"" _v "${_v}")
+  string(REPLACE ";" "\\;" _v "${_v}")
+  set(${out} "\"${_v}\"" PARENT_SCOPE)
+endfunction()
+
+# Escape a value for a JSON string.
+function(_rosidl_batch_json_string out value)
+  set(_v "${value}")
+  string(REPLACE "\\" "\\\\" _v "${_v}")
+  string(REPLACE "\"" "\\\"" _v "${_v}")
+  set(${out} "\"${_v}\"" PARENT_SCOPE)
+endfunction()
+
+# Remember one generator invocation for rosidl_batch_end(). The state lives in
+# global properties and files because rosidl_generator_py registers its command
+# from a subdirectory scope.
+function(_rosidl_batch_record script outputs output_literals argv_json argv_literals depends depend_literals comment)
+  get_property(_count GLOBAL PROPERTY ROSIDL_BATCH_COUNT)
+  math(EXPR _count "${_count} + 1")
+  set_property(GLOBAL PROPERTY ROSIDL_BATCH_COUNT "${_count}")
+
+  # every argument of the command, for the batch script and for the fallback
+  _rosidl_batch_json_string(_j_script "${script}")
+  _rosidl_batch_json_string(_j_comment "${comment}")
+  _rosidl_batch_json_string(_j_dir "${CMAKE_CURRENT_BINARY_DIR}")
+  set(_commands "${_rosidl_batch_dir}/rosidl_batch__commands.json")
+  if(_count EQUAL 1)
+    file(WRITE "${_commands}" "[\n")
+  else()
+    file(APPEND "${_commands}" ",\n")
+  endif()
+  file(APPEND "${_commands}" "{\"script\": ${_j_script}, \"args\": [${argv_json}], \"comment\": ${_j_comment}, \"directory\": ${_j_dir}}")
+
+  # the original command, for the fallback that adds it unchanged; one quoted
+  # literal per line, so that a path with a space or a ';' stays in one piece
+  _rosidl_batch_cmake_literal(_l_script "${script}")
+  _rosidl_batch_cmake_literal(_l_comment "${comment}")
+  file(APPEND "${_rosidl_batch_dir}/rosidl_batch__stock.cmake"
+    "_add_custom_command(OUTPUT\n${output_literals}  COMMAND \"Python3::Interpreter\"\n    ${_l_script}\n${argv_literals}  DEPENDS\n${depend_literals}  COMMENT ${_l_comment}\n  VERBATIM)\n")
+
+  set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_OUTPUTS "${outputs}")
+  foreach(_d IN LISTS depends)
+    # only files: a target of the stock command (the interface package's own
+    # target) would make the single command depend on its own outputs
+    if(EXISTS "${_d}")
+      set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_DEPENDS "${_d}")
+    endif()
+  endforeach()
+endfunction()
+
+# Shadow add_custom_command() for this directory scope (and the scopes it adds
+# later, e.g. the one rosidl_generator_py uses). While rosidl_batch collects, an
+# OUTPUT command that runs a rosidl generator script with Python is recorded
+# instead of being added; every other command goes to the built-in command
+# with its arguments unchanged.
+function(add_custom_command)
+  set(_recorded FALSE)
+  if(_rosidl_batch_collecting AND ARGC GREATER 0)
+    # OUTPUT <files> COMMAND <program> [ARGS] <script> <args> DEPENDS <deps> COMMENT <text> VERBATIM
+    # rosidl_generator_type_description writes COMMAND ... before OUTPUT <files>
+    math(EXPR _last "${ARGC} - 1")
+    set(_state "")
+    set(_outputs "")
+    set(_output_literals "")
+    set(_argv_json "")
+    set(_argv_literals "")
+    set(_script "")
+    set(_depends "")
+    set(_depend_literals "")
+    set(_comment "")
+    set(_expect_program FALSE)
+    set(_awaiting_script FALSE)
+    set(_plain TRUE)
+    foreach(_i RANGE 0 ${_last})
+      set(_a "${ARGV${_i}}")
+      if(_a STREQUAL "COMMAND")
+        if(_script STREQUAL "")
+          set(_state "argv")
+          set(_expect_program TRUE)
+          set(_awaiting_script FALSE)
+        else()
+          set(_plain FALSE)  # a second command: a form the batch does not handle
+          break()
+        endif()
+      elseif(_a STREQUAL "ARGS" AND _state STREQUAL "argv" AND _awaiting_script)
+        # legacy keyword between the program and its first argument
+      elseif(_a STREQUAL "OUTPUT")
+        if(_state STREQUAL "" OR _state STREQUAL "argv")
+          set(_state "outputs")
+        else()
+          set(_plain FALSE)  # a form the batch does not handle
+          break()
+        endif()
+      elseif(_a STREQUAL "DEPENDS")
+        set(_state "depends")
+      elseif(_a STREQUAL "COMMENT")
+        set(_state "comment")
+      elseif(_a STREQUAL "VERBATIM" OR _a STREQUAL "USES_TERMINAL" OR _a STREQUAL "APPEND")
+        set(_state "")
+      elseif(_a STREQUAL "WORKING_DIRECTORY" OR _a STREQUAL "MAIN_DEPENDENCY"
+          OR _a STREQUAL "DEPFILE" OR _a STREQUAL "JOB_POOL")
+        set(_plain FALSE)  # a form the batch does not handle
+        break()
+      elseif(_state STREQUAL "outputs")
+        list(APPEND _outputs "${_a}")
+        _rosidl_batch_cmake_literal(_l "${_a}")
+        string(APPEND _output_literals "    ${_l}\n")
+      elseif(_state STREQUAL "argv")
+        if(_expect_program)
+          set(_expect_program FALSE)
+          set(_awaiting_script TRUE)
+          if(NOT _a STREQUAL "Python3::Interpreter")
+            set(_plain FALSE)
+            break()
+          endif()
+        elseif(_script STREQUAL "")
+          set(_script "${_a}")
+        else()
+          if(NOT _argv_json STREQUAL "")
+            string(APPEND _argv_json ",")
+          endif()
+          _rosidl_batch_json_string(_j "${_a}")
+          string(APPEND _argv_json "${_j}")
+          _rosidl_batch_cmake_literal(_l "${_a}")
+          string(APPEND _argv_literals "    ${_l}\n")
+        endif()
+      elseif(_state STREQUAL "depends")
+        list(APPEND _depends "${_a}")
+        _rosidl_batch_cmake_literal(_l "${_a}")
+        string(APPEND _depend_literals "    ${_l}\n")
+      elseif(_state STREQUAL "comment")
+        set(_comment "${_a}")
+      endif()
+    endforeach()
+
+    # the program of the command must be a rosidl generator script
+    get_filename_component(_name "${_script}" NAME)
+    if(_plain AND NOT _outputs STREQUAL "" AND NOT _script STREQUAL "" AND NOT _argv_json STREQUAL ""
+        AND EXISTS "${_script}" AND _name MATCHES "^rosidl_(generator|typesupport)_")
+      _rosidl_batch_record("${_script}" "${_outputs}" "${_output_literals}" "${_argv_json}" "${_argv_literals}"
+        "${_depends}" "${_depend_literals}" "${_comment}")
+      set(_recorded TRUE)
+    endif()
+  endif()
+
+  if(NOT _recorded)
+    # the built-in command with the arguments unchanged; a list is used, so an
+    # argument containing ';' is escaped to stay in one piece
+    set(_args "")
+    if(ARGC GREATER 0)
+      math(EXPR _last "${ARGC} - 1")
+      foreach(_i RANGE 0 ${_last})
+        set(_a "${ARGV${_i}}")
+        string(REPLACE ";" "\\;" _a "${_a}")
+        list(APPEND _args "${_a}")
+      endforeach()
+    endif()
+    _add_custom_command(${_args})
+  endif()
+endfunction()
+
+function(rosidl_batch_begin)
+  if(NOT ROSIDL_BATCH)
+    return()
+  endif()
+  set(_rosidl_batch_dir "${CMAKE_CURRENT_BINARY_DIR}" PARENT_SCOPE)
+  set(_rosidl_batch_package "${PROJECT_NAME}" PARENT_SCOPE)
+  set_property(GLOBAL PROPERTY ROSIDL_BATCH_COUNT 0)
+  set_property(GLOBAL PROPERTY ROSIDL_BATCH_OUTPUTS "")
+  set_property(GLOBAL PROPERTY ROSIDL_BATCH_DEPENDS "")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/rosidl_batch__stock.cmake" "")
+  set(_rosidl_batch_collecting TRUE PARENT_SCOPE)
+endfunction()
+
+function(rosidl_batch_end)
+  set(_rosidl_batch_collecting FALSE PARENT_SCOPE)
+  if(NOT ROSIDL_BATCH)
+    return()
+  endif()
+  set(_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/rosidl_batch.py")
+  set(_commands "${_rosidl_batch_dir}/rosidl_batch__commands.json")
+  set(_stock "${_rosidl_batch_dir}/rosidl_batch__stock.cmake")
+  get_property(_count GLOBAL PROPERTY ROSIDL_BATCH_COUNT)
+
+  # the batch script must be able to run the generators on this system
+  set(_usable FALSE)
+  if(_count GREATER 0 AND EXISTS "${_script}" AND Python3_EXECUTABLE)
+    execute_process(
+      COMMAND "${Python3_EXECUTABLE}" "${_script}" --self-test
+      RESULT_VARIABLE _result
+      OUTPUT_QUIET ERROR_QUIET)
+    if(_result EQUAL 0)
+      set(_usable TRUE)
+    endif()
+  endif()
+  if(NOT _usable)
+    if(_count GREATER 0)
+      message(STATUS "${_rosidl_batch_package}: rosidl_batch is not usable here, running the generators one by one")
+      include("${_stock}")
+    endif()
+    return()
+  endif()
+
+  file(APPEND "${_commands}" "\n]\n")
+  get_property(_outputs GLOBAL PROPERTY ROSIDL_BATCH_OUTPUTS)
+  get_property(_depends GLOBAL PROPERTY ROSIDL_BATCH_DEPENDS)
+  if(_depends)
+    list(REMOVE_DUPLICATES _depends)
+  endif()
+  set(_jobs "")
+  if(ROSIDL_BATCH_JOBS)
+    set(_jobs --jobs "${ROSIDL_BATCH_JOBS}")
+  endif()
+  _add_custom_command(
+    OUTPUT ${_outputs}
+    COMMAND "Python3::Interpreter" "${_script}"
+      --commands "${_commands}"
+      --package "${_rosidl_batch_package}"
+      ${_jobs}
+    DEPENDS ${_depends} "${_script}"
+    COMMENT "Generating the ROS interfaces of ${_rosidl_batch_package} (${_count} generators in one process)"
+    VERBATIM)
+  message(STATUS "${_rosidl_batch_package}: rosidl_batch runs ${_count} generators in one process")
+endfunction()
