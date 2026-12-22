@@ -33,7 +33,8 @@ jobs:
     timeout-minutes: 120
     env:
       BASE_REF: aebe93a7db39ecfec01af40ba269b8456b733d94
-      ROUNDS: "3"
+      # 2 measured rounds while iterating; 3 for the record of a final state
+      ROUNDS: "2"
     steps:
       - name: Check out the candidate (this branch)
         uses: actions/checkout@v4

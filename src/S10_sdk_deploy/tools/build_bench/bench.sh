@@ -136,6 +136,13 @@ build_once() {
     if [ "$rc" != 0 ]; then
         echo "BUILD FAILED ($TAG $label, rc=$rc). Last lines of the log:" >&2
         tail -n 40 "$log" >&2
+        # colcon's own log of each package has the commands make ran; the last
+        # ones show what failed (long compiler command lines are shortened)
+        for f in log/latest_build/*/stdout_stderr.log; do
+            [ -f "$f" ] || continue
+            echo "----- last lines of $f:" >&2
+            tail -n 14 "$f" | awk '{ if (length($0) > 700) print substr($0, 1, 220) " ... " substr($0, length($0) - 470); else print }' >&2
+        done
         exit 1
     fi
     rm -rf "$OUT/logs/${TAG}_${label}_colcon"

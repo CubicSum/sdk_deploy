@@ -73,6 +73,9 @@ if [ "${SKIP_TRACE:-0}" != 1 ]; then
     "$BENCH_DIR/compare_generated.sh" \
         "$OUT/ws_trace_baseline_r1" "$OUT/ws_trace_candidate_r1" > "$OUT/logs/compare_generated.txt" \
         || echo "==> comparing the generated code failed (rc=$?); continuing" >&2
+    # the code the candidate generated, to look at it without building it
+    tar -C "$OUT/ws_trace_candidate_r1/build/drdds" -czf "$OUT/logs/drdds_generated_candidate.tgz" \
+        rosidl_* 2>/dev/null || echo "==> could not save the generated code; continuing" >&2
     rm -rf "$OUT"/ws_trace_*
 fi
 
