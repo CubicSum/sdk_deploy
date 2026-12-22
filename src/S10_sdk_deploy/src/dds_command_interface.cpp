@@ -9,6 +9,7 @@
  */
 
 #include "dds_command_interface.hpp"
+#include "hardware/dds_endpoints.hpp"
 
 #include <functional>
 
@@ -98,15 +99,14 @@ void DdsCommandInterface::Start() {
         return;
     }
 
+    // one translation unit per topic, see dds_endpoints.hpp
     // 订阅 /STEER 话题（轴指令），参考 basic_server 发出端
-    steer_sub_ = node_->create_subscription<drdds::msg::Steer>(
-        "/STEER", 10,
-        std::bind(&DdsCommandInterface::SteerCallback, this, std::placeholders::_1));
+    steer_sub_ = s10_dds::MakeSteerSubscription(*node_, 10,
+        [this](drdds::msg::Steer::SharedPtr msg) { SteerCallback(msg); });
 
     // 订阅 /GAMEPAD_KEY 话题（按键），参考 basic_server 发出端
-    key_sub_ = node_->create_subscription<std_msgs::msg::String>(
-        "/GAMEPAD_KEY", 10,
-        std::bind(&DdsCommandInterface::KeyCallback, this, std::placeholders::_1));
+    key_sub_ = s10_dds::MakeGamepadKeySubscription(*node_, 10,
+        [this](std_msgs::msg::String::SharedPtr msg) { KeyCallback(msg); });
 
     std::cout << "\n╔════════════════════════════════════════════════╗\n"
               << "║              DDS COMMAND INTERFACE              ║\n"

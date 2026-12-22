@@ -16,6 +16,8 @@ add_compile_options(-fPIC)
 
 # 配置选项
 set(BUILD_PLATFORM "x86" CACHE STRING "Target platform (x86 or arm)")
+# 预编译头：Eigen 和 rclcpp 只解析一次，而不是每个 .cpp 各解析一次
+option(S10_PCH "Precompile Eigen/Dense and rclcpp for the S10 SDK targets" ON)
 
 if(BUILD_PLATFORM STREQUAL "arm")
   set(CMAKE_C_COMPILER "aarch64-linux-gnu-gcc")
@@ -60,28 +62,53 @@ set(CMAKE_INSTALL_RPATH
 )
 
 # 这里只编译依赖 drdds 消息的部分：DDS 接口和装配状态机的入口。
-# 头文件只保留声明，rclcpp 只在上面这几个 .cpp 里包含，各文件可以并行编译
-add_executable(rl_deploy
-  main.cpp
-  src/qw_state_machine.cpp
+# 头文件只保留声明，各文件可以并行编译；每个话题的 rclcpp 端点各占一个翻译单元
+# （见 interface/robot/hardware/dds_endpoints.hpp）。
+# rclcpp 和 Eigen 只解析一次：预编译头在编译这些文件之前生成
+add_library(s10_dds_interfaces STATIC
   src/dds_interface.cpp
   src/s10_interface.cpp
   src/dds_command_interface.cpp
-  # 策略 kp / kd 默认值放在独立的翻译单元里：调参时只需重编这一个文件再重新链接
-  run_policy/s10_policy_gains.cpp
+  src/dds_endpoint_joints_cmd.cpp
+  src/dds_endpoint_joints_data.cpp
+  src/dds_endpoint_imu_data.cpp
+  src/dds_endpoint_battery_data.cpp
+  src/dds_endpoint_steer.cpp
+  src/dds_endpoint_gamepad_key.cpp
+  src/qw_state_machine.cpp
 )
 
-add_library(onnxruntime SHARED IMPORTED)
-set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${THIRD_PARTY}/onnxruntime//${BUILD_PLATFORM}/lib/libonnxruntime.so")
-
-ament_target_dependencies(rl_deploy
+ament_target_dependencies(s10_dds_interfaces
   rclcpp
   std_msgs
   drdds
   s10_control_core
 )
+
+if(S10_PCH AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
+  target_precompile_headers(s10_dds_interfaces PRIVATE
+    Eigen/Dense
+    rclcpp/rclcpp.hpp
+  )
+endif()
+
+# 策略 kp / kd 默认值放在独立的翻译单元和库里：调参时只需重编这一个文件再重新链接
+add_library(s10_policy_gains STATIC
+  run_policy/s10_policy_gains.cpp
+)
+
+add_executable(rl_deploy
+  main.cpp
+)
+
+add_library(onnxruntime SHARED IMPORTED)
+set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${THIRD_PARTY}/onnxruntime//${BUILD_PLATFORM}/lib/libonnxruntime.so")
+
+# rclcpp、std_msgs、drdds 和 s10_control_core 由 s10_dds_interfaces 带给 rl_deploy
 if(BUILD_PLATFORM STREQUAL "arm")
   target_link_libraries(rl_deploy
+    s10_dds_interfaces
+    s10_policy_gains
     interface
     onnxruntime
     -lpthread
@@ -92,6 +119,8 @@ if(BUILD_PLATFORM STREQUAL "arm")
   )
 else()
   target_link_libraries(rl_deploy
+    s10_dds_interfaces
+    s10_policy_gains
     interface
     onnxruntime
     -lpthread

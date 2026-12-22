@@ -12,17 +12,23 @@
 
 #include "state_base.h"
 #include "state_machine_base.h"
-#include "quadruped_wheel/idle_state.hpp"
-#include "quadruped_wheel/standup_state.hpp"
-#include "quadruped_wheel/joint_damping_state.hpp"
-#include "quadruped_wheel/rl_control_state.hpp"
-#include "quadruped_wheel/liedown_state.hpp"
-#include "keyboard_interface.hpp"
-#include "hardware/s10_interface.hpp"
-#include "udp_server.hpp"
-#include "dds_command_interface.hpp"
+
+// The interfaces and the states are only created in qw_state_machine.cpp;
+// here their names are enough, so that main.cpp does not have to parse
+// rclcpp and every interface just to start the state machine.
+class S10Interface;
+class DdsCommandInterface;
+class KeyboardInterface;
+class GamepadInterface;
+class UdpServer;
 
 namespace qw{
+class IdleState;
+class StandUpState;
+class JointDampingState;
+class RLControlState;
+class LieDownState;
+
 class QwStateMachine : public StateMachineBase{
 private:
 

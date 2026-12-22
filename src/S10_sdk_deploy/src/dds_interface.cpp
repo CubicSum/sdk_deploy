@@ -9,6 +9,7 @@
  */
 
 #include "hardware/dds_interface.hpp"
+#include "hardware/dds_endpoints.hpp"
 
 #include <cstring>
 #include <functional>
@@ -81,13 +82,14 @@ DdsInterface::DdsInterface(const std::string &robot_name, const int &dof_num) : 
     joint_data_id_.resize(dof_num_);
     battery_data_.resize(BATTERY_DATA_SIZE);
 
-    joint_cmd_pub_ = node_->create_publisher<drdds::msg::JointsDataCmd>("/JOINTS_CMD", 10);
-    joint_data_sub_ = node_->create_subscription<drdds::msg::JointsData>("/JOINTS_DATA", 10,
-                                std::bind(&DdsInterface::Handler, this,std::placeholders::_1));
-    imu_data_sub_ = node_->create_subscription<drdds::msg::ImuData>("/IMU_DATA", 10,
-                                std::bind(&DdsInterface::HandlerIMU, this,std::placeholders::_1));
-    health_data_sub_ = node_->create_subscription<drdds::msg::BatteryData>("/BATTERY_DATA", 10,
-                                std::bind(&DdsInterface::HandlerHealth, this,std::placeholders::_1));
+    // one translation unit per topic, see dds_endpoints.hpp
+    joint_cmd_pub_ = s10_dds::MakeJointsCmdPublisher(*node_, 10);
+    joint_data_sub_ = s10_dds::MakeJointsDataSubscription(*node_, 10,
+                          [this](drdds::msg::JointsData::SharedPtr msg) { Handler(msg); });
+    imu_data_sub_ = s10_dds::MakeImuDataSubscription(*node_, 10,
+                          [this](drdds::msg::ImuData::SharedPtr msg) { HandlerIMU(msg); });
+    health_data_sub_ = s10_dds::MakeBatteryDataSubscription(*node_, 10,
+                          [this](drdds::msg::BatteryData::SharedPtr msg) { HandlerHealth(msg); });
     
     sleep(1);
 

@@ -11,7 +11,16 @@
 
 #include "quadruped_wheel/qw_state_machine.hpp"
 
+#include "quadruped_wheel/idle_state.hpp"
+#include "quadruped_wheel/standup_state.hpp"
+#include "quadruped_wheel/joint_damping_state.hpp"
+#include "quadruped_wheel/rl_control_state.hpp"
+#include "quadruped_wheel/liedown_state.hpp"
+#include "keyboard_interface.hpp"
 #include "gamepad_interface.hpp"
+#include "hardware/s10_interface.hpp"
+#include "udp_server.hpp"
+#include "dds_command_interface.hpp"
 
 #include <iostream>
 

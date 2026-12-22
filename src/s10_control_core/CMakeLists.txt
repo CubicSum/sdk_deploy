@@ -16,6 +16,8 @@ add_compile_options(-fPIC)
 
 # 配置选项
 set(BUILD_PLATFORM "x86" CACHE STRING "Target platform (x86 or arm)")
+# 预编译头：Eigen 只解析一次，而不是每个 .cpp 各解析一次
+option(S10_PCH "Precompile Eigen/Dense for the S10 control core" ON)
 
 # 查找依赖包
 find_package(ament_cmake REQUIRED)
@@ -66,6 +68,12 @@ add_library(${PROJECT_NAME} STATIC ${S10_CORE_SOURCES})
 ament_target_dependencies(${PROJECT_NAME}
   rclcpp
 )
+
+if(S10_PCH AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
+  target_precompile_headers(${PROJECT_NAME} PRIVATE
+    Eigen/Dense
+  )
+endif()
 
 install(TARGETS ${PROJECT_NAME}
   EXPORT export_${PROJECT_NAME}
