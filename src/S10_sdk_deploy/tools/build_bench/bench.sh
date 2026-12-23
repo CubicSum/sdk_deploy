@@ -288,7 +288,7 @@ for round in $(seq 1 "$ROUNDS"); do
     probe_inc=$("$BENCH_DIR/probe.sh" --s10 "$ws/src/S10_sdk_deploy" --platform "$PLATFORM" \
                     --expect-kp 82 --expect-kd 2.2 --out "$ws" || echo "PROBE_FAILED")
 
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$TAG" "$MODE" "$round" "$TRACE" "$full_total" "${full_drdds:-n/a}" "${full_core:-n/a}" "${full_s10:-n/a}" \
         "$inc_total" "${inc_drdds:-n/a}" "${inc_core:-n/a}" "${inc_s10:-n/a}" "$JOBS" "$NPROC" "$PLATFORM" \
         "$ROS_DISTRO" "$probe_full | $probe_inc" "$recompiled" "$full_cpu" "$inc_cpu" "$full_peak" >> "$RESULTS"
