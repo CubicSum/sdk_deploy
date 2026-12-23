@@ -37,6 +37,7 @@ run candidate "$CAND" batch3 2 --cmake-arg -DS10_ENDPOINT_BATCH_SIZE=3
 run candidate "$CAND" shared_endpoints 2 --cmake-arg -DS10_GENERIC_ENDPOINTS=ON
 run candidate "$CAND" shared_split 2 --cmake-arg -DS10_GENERIC_ENDPOINTS=ON --cmake-arg -DS10_DDS_LAYER_SPLIT=ON
 run candidate "$CAND" lookups_every_time 2 --cmake-arg -DROSIDL_LOOKUPS_ONCE=OFF
+run candidate "$CAND" headers_at_build 2 --cmake-arg -DROSIDL_BATCH_AT_CONFIGURE=OFF
 run candidate "$CAND" stock_generated 2 --cmake-arg -DDRDDS_UNITY_BUILD=OFF
 run candidate "$CAND" stock_generators 2 --cmake-arg -DROSIDL_BATCH=OFF
 
