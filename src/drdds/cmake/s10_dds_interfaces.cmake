@@ -103,7 +103,9 @@ endif()
 # files. With eight cores the shorter unit should be what counts and the
 # parsing nothing: that is an estimate for the S10, to be checked with
 # robot_matrix.sh. "auto" takes one unit below eight processors and one file
-# per unit from eight on; a number from 1 to 5 is taken as it is.
+# per unit from eight on; but one unit when the layer is held to the big
+# cores (S10_BIG_CORES in s10_compile_settings.cmake): the endpoint units
+# already take those. A number from 1 to 5 is taken as it is.
 # (a text or a number, so not option(): that would make it a boolean)
 set(S10_DDS_LAYER_UNITS "auto" CACHE STRING
   "Translation units for the other files of the DDS interface layer: auto, or 1 to 5")
@@ -140,9 +142,13 @@ if(S10_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
   if(S10_DDS_LAYER_SPLIT)
     set(_units 5)
   elseif(NOT _units MATCHES "^[1-5]$")
+    s10_big_core_launcher(_held_to_big_cores)
     include(ProcessorCount)
     ProcessorCount(_processors)
-    if(_processors GREATER_EQUAL 8)
+    if(_held_to_big_cores)
+      # the units of the endpoints take the big cores; one more, not five
+      set(_units 1)
+    elseif(_processors GREATER_EQUAL 8)
       set(_units 5)
     else()
       set(_units 1)
