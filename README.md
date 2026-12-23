@@ -9,7 +9,7 @@ This repository contains the robotics control SDK, currently supporting Lite3, M
 
  The repository is structured as follows:
 
-- `src/drdds`: The drdds communication format used by the SDK. The package also compiles the DDS interface layer of the S10 SDK (see `drdds/cmake/s10_dds_interfaces.cmake`), so that it is built together with the generated code.
+- `src/drdds`: The drdds communication format used by the SDK. The package also compiles the DDS interface layer of the S10 SDK (see `drdds/cmake/s10_dds_interfaces.cmake`). The generators of rosidl run in two stages (`drdds/cmake/rosidl_batch.cmake`): the C++ headers of the interfaces are generated while CMake configures, so that this layer compiles as soon as make runs; every other generator runs at the same time, and the code it generates is compiled afterwards.
 
 ### 1.1. Lite3
 
@@ -55,7 +55,7 @@ See the [Contributors](Contributors.md) page for a list of contributors.
 
 仓库结构如下：
 
-- `src/drdds`：SDK使用的drdds通信格式。这个包同时编译 S10 SDK 的 DDS 接口层（见 `drdds/cmake/s10_dds_interfaces.cmake`），与生成的代码一起构建。
+- `src/drdds`：SDK使用的drdds通信格式。这个包同时编译 S10 SDK 的 DDS 接口层（见 `drdds/cmake/s10_dds_interfaces.cmake`）。rosidl 的生成器分两个阶段运行（`drdds/cmake/rosidl_batch.cmake`）：接口的 C++ 头文件在 CMake 配置时生成，这一层在 make 一开始就能编译；其余生成器同时运行，它们生成的代码随后编译。
 
 ### 3.1. Lite3
 
