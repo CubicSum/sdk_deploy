@@ -52,9 +52,12 @@ set(S10_DDS_ENDPOINT_SOURCES
   ${_s10_src}/dds_endpoint_gamepad_key.cpp)
 
 # ---- the DDS interface layer -------------------------------------------------
-# The files with an rclcpp endpoint are the longest of the whole build, so
-# they are the first to start once make runs: the target is created before the
-# targets of rosidl.
+# The files with an rclcpp endpoint are the longest of the whole build, and
+# they start as soon as make runs: the C++ headers they need are generated
+# while CMake configures (rosidl_batch.cmake). The package creates this target
+# after the targets of rosidl: make starts jobs in that order, so on few cores
+# the generators of everything else get a slot before these long files do,
+# instead of waiting for one of them to finish (see drdds/CMakeLists.txt).
 
 add_library(s10_dds_interfaces STATIC
   ${S10_DDS_ENDPOINT_SOURCES}

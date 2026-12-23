@@ -39,9 +39,25 @@ list(TRANSFORM MSG_FILES PREPEND "msg/")
 file(GLOB_RECURSE SRV_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/srv" "srv/*.srv")
 list(TRANSFORM SRV_FILES PREPEND "srv/")
 
+# The rosidl generators run in one process tree instead of one process each:
+# the IDL files are parsed once and the generators share that work, see
+# cmake/rosidl_batch.cmake. -DROSIDL_BATCH=OFF runs them as before. The C++
+# headers of the interfaces are generated while this configures; every other
+# generator runs by its build rule.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/rosidl_batch.cmake")
+rosidl_batch_begin()
+rosidl_generate_interfaces(${PROJECT_NAME}
+  ${MSG_FILES}
+  ${SRV_FILES}
+  DEPENDENCIES geometry_msgs std_msgs sensor_msgs
+)
+rosidl_batch_end()
+
 # S10 SDK 的 DDS 接口层在这里编译，见 cmake/s10_dds_interfaces.cmake：
-# - 它只用到 drdds 生成的头文件，头文件一生成就开始编译，与生成的代码同时进行；
-# - 它的目标先于 rosidl 的目标创建，make 一开始就调度其中最耗时的文件。
+# - 它只用到 drdds 生成的 C++ 头文件，配置阶段已经生成，make 一开始就能编译，
+#   与其余生成器的产物（构建期生成）和生成的代码的编译同时进行；
+# - 它的目标在 rosidl 的目标之后创建：make 按这个顺序起任务，核少的时候先起生成，
+#   不会让生成等到这一层最长的文件编完。
 # 控制核心（状态机、输入和策略）不依赖 drdds，由包 s10_control_core 编译，
 # colcon 让它和 drdds 同时构建；s10_sdk_deploy 包只保留入口 main() 和链接。
 # -DDRDDS_WITH_S10_INTERFACES=OFF 时不在这里编译，s10_sdk_deploy 会自己编译这一层。
@@ -57,18 +73,6 @@ if(DRDDS_WITH_S10_INTERFACES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_
   ament_export_targets(export_s10_dds_interfaces HAS_LIBRARY_TARGET)
   ament_export_dependencies(rclcpp std_msgs)
 endif()
-
-# The rosidl generators run in one process tree instead of one process each:
-# the IDL files are parsed once and the generators share that work, see
-# cmake/rosidl_batch.cmake. -DROSIDL_BATCH=OFF runs them as before.
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/rosidl_batch.cmake")
-rosidl_batch_begin()
-rosidl_generate_interfaces(${PROJECT_NAME}
-  ${MSG_FILES}
-  ${SRV_FILES}
-  DEPENDENCIES geometry_msgs std_msgs sensor_msgs
-)
-rosidl_batch_end()
 
 if(TARGET s10_dds_interfaces)
   s10_dds_interfaces_wait_for_headers()

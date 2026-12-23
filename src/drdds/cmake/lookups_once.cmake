@@ -19,14 +19,25 @@
 #    each time normalising the path part by part in CMake: about 470 calls
 #    for this package, well over a second of the configure run.
 #
+# 3. The normalisation of a path. normalize_path() of ament_cmake_core walks
+#    the path component by component in CMake; the generator modules call it
+#    for every file of every interface, about 700 times for this package.
+#    CMake 3.20 has the same normalisation built in (cmake_path(NORMAL_PATH)),
+#    eight times faster. The built-in is used where it gives the same result;
+#    for the shapes where it does not (a leading "./", a trailing slash, a
+#    ".." above the root) the function of ament_cmake_core runs, which keeps
+#    its name with a leading underscore.
+#
 # Include this file after find_package(rosidl_default_generators REQUIRED):
-# ament_cmake has found the interpreter by then and rosidl_cmake is loaded.
-# Include it at the scope of the package's CMakeLists.txt; from there on,
-# find_package() and rosidl_find_package_idl() are the two below.
+# ament_cmake has found the interpreter and loaded normalize_path(), and
+# rosidl_cmake is loaded. Include it at the scope of the package's
+# CMakeLists.txt; from there on, find_package(), rosidl_find_package_idl()
+# and normalize_path() are the three below.
 #
 # Any other call goes to CMake's own command (a version, another component
-# such as Development, any other package) or to the function of rosidl_cmake,
-# which keep their names with a leading underscore. find_package() is a
+# such as Development, any other package) or to the function of rosidl_cmake
+# or of ament_cmake_core, which keep their names with a leading underscore.
+# find_package() is a
 # macro, not a function, so that what CMake's find_package() sets still lands
 # in the scope of the caller, as it would without this file. In a macro the
 # arguments exist only through ${...}: a bare ARGC or ARGV0 is an undefined
@@ -68,4 +79,30 @@ if(COMMAND rosidl_find_package_idl)
   endfunction()
 else()
   message(STATUS "rosidl_find_package_idl() is not defined yet: the IDL files are looked up by every generator")
+endif()
+
+if(COMMAND normalize_path AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.20)
+  function(normalize_path var path)
+    list(LENGTH path _length)
+    if(NOT _length EQUAL 1)
+      # the error message is the one of ament_cmake_core
+      _normalize_path("${var}" "${path}")
+      set(${var} "${${var}}" PARENT_SCOPE)
+      return()
+    endif()
+    if(path STREQUAL "" OR path MATCHES "^[A-Za-z]:" OR path MATCHES "^\\./" OR path MATCHES "/$"
+       OR path MATCHES "^/(\\.\\./|\\.\\.$)" OR path MATCHES "\\\\")
+      _normalize_path("${var}" "${path}")
+      set(${var} "${${var}}" PARENT_SCOPE)
+      return()
+    endif()
+    cmake_path(SET _normalized "${path}")
+    cmake_path(NORMAL_PATH _normalized)
+    if(_normalized STREQUAL "" OR _normalized STREQUAL "/" OR _normalized MATCHES "/$")
+      # collapsed completely (ament_cmake_core says "."), up to the root, or
+      # with a slash left at the end by a "..": the shapes where they differ
+      _normalize_path(_normalized "${path}")
+    endif()
+    set(${var} "${_normalized}" PARENT_SCOPE)
+  endfunction()
 endif()
