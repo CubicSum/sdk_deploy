@@ -19,14 +19,6 @@ if(POLICY CMP0148)
   cmake_policy(SET CMP0148 OLD)
 endif()
 
-# With -DS10_BIG_CORES=AUTO (or a list of CPUs for taskset) the compilers and
-# linkers of this package run on the big cores of the onboard computer only,
-# the generated code included; off by default. See the file.
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy/cmake/s10_compile_settings.cmake")
-  include("${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy/cmake/s10_compile_settings.cmake")
-  s10_compiles_on_big_cores()
-endif()
-
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 # The generator modules repeat two lookups when rosidl_generate_interfaces()
@@ -88,9 +80,10 @@ endif()
 
 # 生成的代码：同一个库的若干个文件放在一个翻译单元里编译，公共的头文件只解析一次。
 # 每个翻译单元的固定开销（启动编译器、解析 rosidl 和 Fast-CDR 的头文件）占这些文件
-# 编译时间的大半，所以是 CPU 最多的那部分。
-# 只合并这四个库：C 生成器库的 *__description.c 里有同名的 static 数组。
-# 第五个库 introspection_cpp 也能合并，但要先按类型的依赖排序，见 cmake/type_order.cmake。
+# 编译时间的大半，所以是 CPU 最多的那部分；真机上启动进程又是最慢的一类操作。
+# introspection_cpp 能合并，但要先按类型的依赖排序，见 cmake/type_order.cmake。
+# C 生成器库的 *__description.c 里有同名的 static 数组，合并前要把每个文件的数组
+# 改名，见 cmake/c_generator_one_unit.cmake。
 # 每批不大：翻译单元越长，落在较慢的核上的那一批越拖尾。Fast-CDR 的两个库按
 # DRDDS_UNITY_BATCH_SIZE 分批，另外三个库整库一批（都不超过一秒）。
 option(DRDDS_UNITY_BUILD "Compile the generated code of drdds in batches" ON)
@@ -117,6 +110,14 @@ if(DRDDS_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.16)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/type_order.cmake")
     drdds_introspection_one_unit(${PROJECT_NAME}__rosidl_typesupport_introspection_cpp
       ${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}")
+  endif()
+  # C 生成器库：函数、类型支持各一个单元，类型描述一个单元（cmake/c_generator_one_unit.cmake）；
+  # Python 扩展的 C 支持库整库一个单元
+  include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/c_generator_one_unit.cmake")
+  drdds_c_generator_one_unit(${PROJECT_NAME}__rosidl_generator_c)
+  if(TARGET ${PROJECT_NAME}__rosidl_generator_py)
+    set_property(TARGET ${PROJECT_NAME}__rosidl_generator_py PROPERTY UNITY_BUILD TRUE)
+    set_property(TARGET ${PROJECT_NAME}__rosidl_generator_py PROPERTY UNITY_BUILD_BATCH_SIZE 64)
   endif()
 endif()
 

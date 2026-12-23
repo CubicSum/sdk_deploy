@@ -38,7 +38,8 @@ run candidate "$CAND" shared_endpoints 2 --cmake-arg -DS10_GENERIC_ENDPOINTS=ON
 run candidate "$CAND" shared_split 2 --cmake-arg -DS10_GENERIC_ENDPOINTS=ON --cmake-arg -DS10_DDS_LAYER_SPLIT=ON
 # the onboard computer has four big and four little cores; with the official
 # command make starts eight jobs at a time, so a long file can land on a
-# little core. With AUTO the compilers and linkers run on the big cores only.
+# little core. With AUTO the DDS interface layer, the longest files, is
+# compiled on the big cores only; everything else runs where it lands.
 run candidate "$CAND" pin_big_cores 2 --cmake-arg -DS10_BIG_CORES=AUTO
 run candidate "$CAND" shared_pin 2 --cmake-arg -DS10_GENERIC_ENDPOINTS=ON --cmake-arg -DS10_BIG_CORES=AUTO
 run candidate "$CAND" lookups_every_time 2 --cmake-arg -DROSIDL_LOOKUPS_ONCE=OFF

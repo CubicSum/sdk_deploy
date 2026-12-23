@@ -22,12 +22,6 @@ if(BUILD_PLATFORM STREQUAL "arm")
   set(CMAKE_CXX_COMPILER "aarch64-linux-gnu-g++") 
 endif()
 
-# With -DS10_BIG_CORES=AUTO (or a list of CPUs for taskset) the compilers of
-# this package run on the big cores of the onboard computer only; off by
-# default. It must come before the targets are defined.
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_compile_settings.cmake")
-s10_compiles_on_big_cores()
-
 # 查找依赖包
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)

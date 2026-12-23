@@ -13,11 +13,6 @@ find_package(rclcpp REQUIRED)
 # The DDS interface layer of the SDK is compiled by drdds, see
 # ../drdds/cmake/s10_dds_interfaces.cmake.
 set(S10_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy")
-# With -DS10_BIG_CORES=AUTO (or a list of CPUs for taskset) the compilers of
-# this package run on the big cores of the onboard computer only; off by
-# default. It must come before the targets are defined.
-include("${S10_SDK_DIR}/cmake/s10_compile_settings.cmake")
-s10_compiles_on_big_cores()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/s10_control_core.cmake")
 
 # The library of the SDK's interface directory (the gamepad SDK and the user

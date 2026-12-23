@@ -63,6 +63,8 @@ add_library(s10_dds_interfaces STATIC
   ${S10_DDS_ENDPOINT_SOURCES}
   ${S10_DDS_SOURCES})
 s10_library_compile_settings(s10_dds_interfaces)
+# 见 s10_compile_settings.cmake：-DS10_BIG_CORES=AUTO 时这一层在真机的大核上编译（默认关）
+s10_target_on_big_cores(s10_dds_interfaces)
 # 见文件末尾：这一层的对象只等生成的 C++ 头文件，不等其余生成器的产物
 set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_HEADER_ONLY_TARGETS s10_dds_interfaces)
 if(S10_INTERFACES_WITH_GENERATED_HEADERS)

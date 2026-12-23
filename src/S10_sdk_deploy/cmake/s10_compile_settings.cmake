@@ -9,27 +9,35 @@
 #
 # S10_SDK_DIR must name the S10 SDK directory before this file is included
 # (s10_library_compile_settings() uses it). The third thing here,
-# s10_compiles_on_big_cores(), needs nothing but the package name.
+# s10_target_on_big_cores(), needs nothing but the target.
 
 include_guard()
 
 set(BUILD_PLATFORM "x86" CACHE STRING "Target platform (x86 or arm)")
 
-# Which CPUs the compilers and the linkers of a package run on. The onboard
+# Which CPUs the longest files of the build are compiled on. The onboard
 # computer of the S10 has four big and four little cores (RK3588: A76 and
-# A55), and with the official command make runs as many jobs at a time as
-# there are CPUs, so a long file can land on a little core and take two to
-# three times as long. A package calls s10_compiles_on_big_cores() before it
-# defines its targets to have them run on the big cores only:
+# A55), and with the official command make runs eight jobs at a time, so a
+# long file can land on a little core and take two to three times as long.
+# With S10_BIG_CORES the DDS interface layer, whose files with an rclcpp
+# endpoint are the longest of the build, is compiled on the big cores only
+# (s10_target_on_big_cores() below, called by
+# ../drdds/cmake/s10_dds_interfaces.cmake). Nothing else is held to them:
+# eight jobs on four cores made the build 70 % longer on the bench when the
+# compilers were held to half of its four equal cores, so the rest runs where
+# the scheduler puts it.
 #   AUTO   the CPUs with the highest capacity under /sys/devices/system/cpu,
 #          when they are not all of them; nothing on a homogeneous machine
 #   a list for taskset, for example "4-7"
 #   OFF    (the default): every CPU, as before. An experiment: the bench on
-#          four equal cores cannot tell the two apart, robot_matrix.sh can.
+#          equal cores cannot tell the two apart, robot_matrix.sh can.
 set(S10_BIG_CORES "OFF" CACHE STRING
-  "CPUs the compilers and linkers run on: OFF, AUTO, or a list for taskset (for example 4-7)")
+  "CPUs the DDS interface layer is compiled on: OFF, AUTO, or a list for taskset (for example 4-7)")
 
-function(s10_compiles_on_big_cores)
+# s10_big_core_launcher(<variable>): taskset with its arguments when the big
+# cores are known, else nothing, in the variable of the caller
+function(s10_big_core_launcher out)
+  set("${out}" "" PARENT_SCOPE)
   if(NOT S10_BIG_CORES OR S10_BIG_CORES STREQUAL "OFF" OR S10_BIG_CORES STREQUAL "off")
     return()
   endif()
@@ -78,13 +86,28 @@ function(s10_compiles_on_big_cores)
   endif()
   find_program(_taskset NAMES taskset)
   if(NOT _taskset)
-    message(STATUS "${PROJECT_NAME}: taskset not found: the compilers run on every CPU")
+    message(STATUS "${PROJECT_NAME}: taskset not found: the DDS interface layer is compiled on every CPU")
     return()
   endif()
-  message(STATUS "${PROJECT_NAME}: the compilers and linkers run on CPU ${_cpus} (-DS10_BIG_CORES=OFF: on every CPU)")
-  # a launcher that is already set (the timing wrapper of the bench) stays, after taskset
-  set(CMAKE_C_COMPILER_LAUNCHER "${_taskset}" -c "${_cpus}" ${CMAKE_C_COMPILER_LAUNCHER} PARENT_SCOPE)
-  set(CMAKE_CXX_COMPILER_LAUNCHER "${_taskset}" -c "${_cpus}" ${CMAKE_CXX_COMPILER_LAUNCHER} PARENT_SCOPE)
+  message(STATUS "${PROJECT_NAME}: the DDS interface layer is compiled on CPU ${_cpus} (-DS10_BIG_CORES=OFF: on every CPU)")
+  set("${out}" "${_taskset}" -c "${_cpus}" PARENT_SCOPE)
+endfunction()
+
+# The compilers and the linker of one target run on the big cores. A
+# launcher the target already has (the timing wrapper of the bench) stays,
+# after taskset.
+function(s10_target_on_big_cores target)
+  s10_big_core_launcher(_launcher)
+  if(NOT _launcher)
+    return()
+  endif()
+  foreach(_language C CXX)
+    get_target_property(_launcher_before ${target} ${_language}_COMPILER_LAUNCHER)
+    if(NOT _launcher_before OR _launcher_before STREQUAL "_launcher_before-NOTFOUND")
+      set(_launcher_before "")
+    endif()
+    set_property(TARGET ${target} PROPERTY ${_language}_COMPILER_LAUNCHER ${_launcher} ${_launcher_before})
+  endforeach()
 endfunction()
 
 # 与 S10_sdk_deploy 里 main.cpp 的编译设置一致

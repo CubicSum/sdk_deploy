@@ -71,7 +71,7 @@ bash $B/robot_matrix.sh ../sdk_deploy-base/src src ~/bench-out     # about half 
 | `batch3` | `-DS10_ENDPOINT_BATCH_SIZE=3` | three endpoint files per translation unit: less CPU, two longer units |
 | `shared_endpoints` | `-DS10_GENERIC_ENDPOINTS=ON` | the topics through the subscription and publisher of rclcpp without a message type: rclcpp is not instantiated per message type. Changes the code that is compiled; whether the bounty allows it is for DeepRobotics to say |
 | `shared_split` | `-DS10_GENERIC_ENDPOINTS=ON -DS10_DDS_LAYER_SPLIT=ON` | the same, and the other five files of the DDS interface layer one per translation unit |
-| `pin_big_cores` | `-DS10_BIG_CORES=AUTO` | the compilers and linkers run on the four big cores only. The official command starts eight jobs at a time, so a long file can land on a little core. Says whether pinning beats letting the scheduler spread the jobs |
+| `pin_big_cores` | `-DS10_BIG_CORES=AUTO` | the DDS interface layer, the longest files of the build, is compiled on the four big cores only. The official command starts eight jobs at a time, so a long file can land on a little core. Says whether pinning the layer beats letting the scheduler spread the jobs |
 | `shared_pin` | `-DS10_GENERIC_ENDPOINTS=ON -DS10_BIG_CORES=AUTO` | the same, with the shared endpoints |
 | `lookups_every_time` | `-DROSIDL_LOOKUPS_ONCE=OFF` | every generator module looks the Python interpreter and the IDL files up again |
 | `stock_generated` | `-DDRDDS_UNITY_BUILD=OFF` | the generated code one file per translation unit |
