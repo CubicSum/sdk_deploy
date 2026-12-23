@@ -31,10 +31,15 @@ files and the imported modules. When a generator does not succeed in-process,
 the worker runs it again in a fresh interpreter, exactly as the stock build
 would. No generator is skipped and nothing is generated differently.
 
-The batch runs twice at most: once while CMake configures the package (so
-that the build does not start with the generators) and once by the build rule
-when an interface file changed without CMake being run again. With --inputs
-the script exits at once when every output is newer than every input.
+The batch runs in two stages (--only and --skip name the generators of each):
+first the type description generator and the C++ generator, which write the
+headers every consumer of the interfaces compiles against, then the others.
+The first stage runs while CMake configures the package (ROSIDL_BATCH_AT_CONFIGURE),
+so that the build starts with the headers there; the second runs by the build
+rule at the same time as the code that only needs the headers compiles. Each
+stage runs again by its build rule when an interface file changed without CMake
+being run again. With --inputs the script exits at once when every output is
+newer than every input.
 
 --self-test exits with 0 when the generators can be run this way on this system.
 """
@@ -252,6 +257,10 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=0,
                         help="generators running at the same time (default: one per generator)")
     parser.add_argument("--self-test", action="store_true", help="exit 0 when the generators can be run this way")
+    parser.add_argument("--only",
+                        help="run only these generators (the names of their scripts, separated by commas)")
+    parser.add_argument("--skip",
+                        help="run every generator but these (the names of their scripts, separated by commas)")
     parser.add_argument("--inputs",
                         help="file with one input of the generated code per line: with it, nothing is "
                              "generated when every output is newer than all of them")
@@ -263,6 +272,15 @@ def main(argv=None):
         parser.error("--commands is required")
     with open(args.commands, "r", encoding="utf-8") as f:
         commands = json.load(f)
+    if args.only or args.skip:
+        # a part of the generators: the batch runs in two stages, the one that
+        # writes the headers the others can compile against first
+        only = set(args.only.split(",")) if args.only else None
+        skip = set(args.skip.split(",")) if args.skip else set()
+        commands = [c for c in commands
+                    if (only is None or generator_name(c) in only) and generator_name(c) not in skip]
+        if not commands:
+            return 0
     for command in commands:
         if not os.path.exists(command["script"]):
             print("[rosidl_batch] {}: generator script not found: {}".format(args.package, command["script"]),

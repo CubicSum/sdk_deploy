@@ -24,8 +24,8 @@
 # package exports the library itself (ament_export_targets() and
 # ament_export_dependencies() are macros that note the exports in the variables
 # of the calling scope, so they must not be called from a function)
-# and calls s10_dds_interfaces_wait_for_headers() once the target
-# <package>_generated exists.
+# and calls s10_dds_interfaces_wait_for_headers() once rosidl_batch_end() has
+# run.
 
 include("${S10_SDK_DIR}/cmake/s10_compile_settings.cmake")
 
@@ -60,6 +60,8 @@ add_library(s10_dds_interfaces STATIC
   ${S10_DDS_ENDPOINT_SOURCES}
   ${S10_DDS_SOURCES})
 s10_library_compile_settings(s10_dds_interfaces)
+# 见文件末尾：这一层的对象只等生成的 C++ 头文件，不等其余生成器的产物
+set_property(GLOBAL APPEND PROPERTY ROSIDL_BATCH_HEADER_ONLY_TARGETS s10_dds_interfaces)
 if(S10_INTERFACES_WITH_GENERATED_HEADERS)
   # 本包生成的头文件；生成的库由使用方链接（rl_deploy）
   target_include_directories(s10_dds_interfaces PRIVATE
@@ -172,13 +174,21 @@ if(S10_UNITY_BUILD AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
   set_property(TARGET s10_dds_interfaces PROPERTY UNITY_BUILD_MODE GROUP)
 endif()
 
-# The DDS interface layer only needs the generated headers, not the libraries
-# built from them: it waits for the target rosidl_batch_end() adds.
+# The DDS interface layer needs the generated C++ headers and nothing that the
+# other generators write: the libraries built from the generated code are
+# linked by rl_deploy, in another package. Its objects wait for the headers
+# only, which rosidl_batch generates first (while CMake configures) and lists
+# in the global property ROSIDL_BATCH_CPP_OUTPUTS. The code the other
+# generators write is generated at the same time as this layer compiles.
 function(s10_dds_interfaces_wait_for_headers)
   if(NOT TARGET s10_dds_interfaces)
     return()
   endif()
-  if(TARGET ${PROJECT_NAME}_generated)
+  get_property(_headers GLOBAL PROPERTY ROSIDL_BATCH_CPP_OUTPUTS)
+  get_property(_listed GLOBAL PROPERTY ROSIDL_BATCH_CPP_OUTPUTS SET)
+  if(_listed AND _headers)
+    set_property(TARGET s10_dds_interfaces APPEND PROPERTY OBJECT_DEPENDS ${_headers})
+  elseif(TARGET ${PROJECT_NAME}_generated)
     add_dependencies(s10_dds_interfaces ${PROJECT_NAME}_generated)
   elseif(TARGET ${PROJECT_NAME}__rosidl_generator_cpp)
     # 没有批处理（ROSIDL_BATCH=OFF）：头文件由 rosidl_generator_cpp 的命令产出，
