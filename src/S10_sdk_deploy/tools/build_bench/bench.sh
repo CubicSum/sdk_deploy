@@ -143,8 +143,33 @@ build_once() {
     local TIMEFORMAT='%3R %3U %3S' cpu_file="$OUT/logs/${TAG}_${label}_cpu.txt"
     BENCH_CC_LOG="$OUT/logs/${TAG}_${label}_cc.log"
     export BENCH_CC_LOG
+    # How much memory the build needs at its peak (the onboard computer of the
+    # S10 has 8 GB): while the build runs, the lowest value MemAvailable gets
+    # to, against the value just before; the most that was in use at any time.
+    local mem_file="$OUT/logs/${TAG}_${label}_mem.txt" sampler="" mem_before="" mem_low=""
+    if [ -r /proc/meminfo ]; then
+        mem_before=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+        (
+            low=$mem_before
+            while :; do
+                avail=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null) || exit 0
+                if [ -n "$avail" ] && [ "$avail" -lt "$low" ]; then
+                    low=$avail
+                    echo "$low" > "$mem_file"
+                fi
+                sleep 0.2
+            done
+        ) &
+        sampler=$!
+    fi
     { time colcon build --packages-up-to s10_sdk_deploy --cmake-args "${cmake_args[@]}" \
             --parallel-workers "$JOBS" > "$log" 2>&1; } 2> "$cpu_file" || rc=$?
+    if [ -n "$sampler" ]; then
+        kill "$sampler" 2>/dev/null || true
+        wait "$sampler" 2>/dev/null || true
+        mem_low=$(cat "$mem_file" 2>/dev/null || echo "$mem_before")
+        awk -v b="$mem_before" -v l="$mem_low" 'BEGIN { printf "%.0f\n", (b - l) / 1024 }' > "${mem_file%.txt}"
+    fi
     t1=$(now)
     state "$TAG $label after"
     PATH="$path"
@@ -210,7 +235,7 @@ fi
 
 RESULTS="$OUT/results.tsv"
 if [ ! -f "$RESULTS" ]; then
-    printf 'tag\tmode\tround\ttrace\tfull_total\tfull_drdds\tfull_core\tfull_s10\tinc_total\tinc_drdds\tinc_core\tinc_s10\tjobs\tnproc\tplatform\tros_distro\tgains_probe\trecompiled\tfull_cpu\tinc_cpu\n' > "$RESULTS"
+    printf 'tag\tmode\tround\ttrace\tfull_total\tfull_drdds\tfull_core\tfull_s10\tinc_total\tinc_drdds\tinc_core\tinc_s10\tjobs\tnproc\tplatform\tros_distro\tgains_probe\trecompiled\tfull_cpu\tinc_cpu\tfull_peak_mb\n' > "$RESULTS"
 fi
 
 {
@@ -243,6 +268,7 @@ for round in $(seq 1 "$ROUNDS"); do
         done
     fi
     full_cpu=$(awk '{print $1}' "$OUT/logs/${TAG}_r${round}_full_cpu")
+    full_peak=$(cat "$OUT/logs/${TAG}_r${round}_full_mem" 2>/dev/null || echo "n/a")
     full_log="$OUT/logs/${TAG}_r${round}_full.log"
     full_drdds=$(pkg_seconds drdds "$full_log")
     full_core=$(pkg_seconds s10_control_core "$full_log")
@@ -262,12 +288,12 @@ for round in $(seq 1 "$ROUNDS"); do
     probe_inc=$("$BENCH_DIR/probe.sh" --s10 "$ws/src/S10_sdk_deploy" --platform "$PLATFORM" \
                     --expect-kp 82 --expect-kd 2.2 --out "$ws" || echo "PROBE_FAILED")
 
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
         "$TAG" "$MODE" "$round" "$TRACE" "$full_total" "${full_drdds:-n/a}" "${full_core:-n/a}" "${full_s10:-n/a}" \
         "$inc_total" "${inc_drdds:-n/a}" "${inc_core:-n/a}" "${inc_s10:-n/a}" "$JOBS" "$NPROC" "$PLATFORM" \
-        "$ROS_DISTRO" "$probe_full | $probe_inc" "$recompiled" "$full_cpu" "$inc_cpu" >> "$RESULTS"
+        "$ROS_DISTRO" "$probe_full | $probe_inc" "$recompiled" "$full_cpu" "$inc_cpu" "$full_peak" >> "$RESULTS"
 
-    echo "    A (full)      = ${full_total}s  cpu ${full_cpu}s   [drdds ${full_drdds:-n/a}s, s10_control_core ${full_core:-n/a}s, s10_sdk_deploy ${full_s10:-n/a}s]"
+    echo "    A (full)      = ${full_total}s  cpu ${full_cpu}s  peak memory ${full_peak} MB   [drdds ${full_drdds:-n/a}s, s10_control_core ${full_core:-n/a}s, s10_sdk_deploy ${full_s10:-n/a}s]"
     echo "    B (kp/kd inc) = ${inc_total}s  cpu ${inc_cpu}s   [drdds ${inc_drdds:-n/a}s, s10_control_core ${inc_core:-n/a}s, s10_sdk_deploy ${inc_s10:-n/a}s]"
     echo "    rebuilt: ${recompiled:-n/a}"
     echo "    gains probe: ${probe_full} | ${probe_inc}"

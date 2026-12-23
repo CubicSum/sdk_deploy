@@ -32,6 +32,12 @@ def fmt(values):
     return "{:.2f} / {:.2f} / {:.2f}".format(min(values), statistics.median(values), max(values))
 
 
+def peak(rows, column):
+    """The largest value of a column (the memory a build needed at its peak)."""
+    values = numbers(rows, column)
+    return "{:.0f}".format(max(values)) if values else "n/a"
+
+
 def verdicts(name, base, cand, limit):
     """Rows of the ratio table for one metric; base and cand are lists of seconds."""
     if not base or not cand:
@@ -58,8 +64,8 @@ def main() -> None:
     experiments = [(tag, group) for tag, group in by_tag.items()
                    if not tag.startswith("baseline") and not tag.startswith("candidate")]
 
-    print("| tree | rounds | A: full build, s (min / median / max) | B: kp/kd rebuild, s | CPU of the full build, s | CPU of the kp/kd rebuild, s | jobs |")
-    print("|---|---|---|---|---|---|---|")
+    print("| tree | rounds | A: full build, s (min / median / max) | B: kp/kd rebuild, s | CPU of the full build, s | CPU of the kp/kd rebuild, s | peak memory of the full build, MB | jobs |")
+    print("|---|---|---|---|---|---|---|---|")
     trees = [("baseline", baseline), ("candidate", candidate)] + experiments
     for name, group in trees:
         if not group:
@@ -67,7 +73,7 @@ def main() -> None:
         jobs = group[0]["jobs"]
         print(f"| {name} | {len(group)} | {fmt(numbers(group, 'full_total'))} | "
               f"{fmt(numbers(group, 'inc_total'))} | {fmt(numbers(group, 'full_cpu'))} | "
-              f"{fmt(numbers(group, 'inc_cpu'))} | {jobs} |")
+              f"{fmt(numbers(group, 'inc_cpu'))} | {peak(group, 'full_peak_mb')} | {jobs} |")
 
     print()
     print("| tree | package | full build, s | kp/kd rebuild, s |")

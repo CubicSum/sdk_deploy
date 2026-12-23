@@ -19,6 +19,14 @@ if(POLICY CMP0148)
   cmake_policy(SET CMP0148 OLD)
 endif()
 
+# With -DS10_BIG_CORES=AUTO (or a list of CPUs for taskset) the compilers and
+# linkers of this package run on the big cores of the onboard computer only,
+# the generated code included; off by default. See the file.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy/cmake/s10_compile_settings.cmake")
+  include("${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy/cmake/s10_compile_settings.cmake")
+  s10_compiles_on_big_cores()
+endif()
+
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 # The generator modules repeat two lookups when rosidl_generate_interfaces()

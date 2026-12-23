@@ -71,6 +71,8 @@ bash $B/robot_matrix.sh ../sdk_deploy-base/src src ~/bench-out     # about half 
 | `batch3` | `-DS10_ENDPOINT_BATCH_SIZE=3` | three endpoint files per translation unit: less CPU, two longer units |
 | `shared_endpoints` | `-DS10_GENERIC_ENDPOINTS=ON` | the topics through the subscription and publisher of rclcpp without a message type: rclcpp is not instantiated per message type. Changes the code that is compiled; whether the bounty allows it is for DeepRobotics to say |
 | `shared_split` | `-DS10_GENERIC_ENDPOINTS=ON -DS10_DDS_LAYER_SPLIT=ON` | the same, and the other five files of the DDS interface layer one per translation unit |
+| `pin_big_cores` | `-DS10_BIG_CORES=AUTO` | the compilers and linkers run on the four big cores only. The official command starts eight jobs at a time, so a long file can land on a little core. Says whether pinning beats letting the scheduler spread the jobs |
+| `shared_pin` | `-DS10_GENERIC_ENDPOINTS=ON -DS10_BIG_CORES=AUTO` | the same, with the shared endpoints |
 | `lookups_every_time` | `-DROSIDL_LOOKUPS_ONCE=OFF` | every generator module looks the Python interpreter and the IDL files up again |
 | `stock_generated` | `-DDRDDS_UNITY_BUILD=OFF` | the generated code one file per translation unit |
 | `stock_generators` | `-DROSIDL_BATCH=OFF` | the rosidl generators one process each |
@@ -78,7 +80,11 @@ bash $B/robot_matrix.sh ../sdk_deploy-base/src src ~/bench-out     # about half 
 
 `results.tsv`, `summary.md` and `logs/` (with the timelines of the traced
 rounds, `timeline.py`, and where the compiler and CMake spend their time,
-`gcc_time.txt`, `cmake_profile_*.txt`) are what a comparison needs.
+`gcc_time.txt`, `cmake_profile_*.txt`) are what a comparison needs. The
+summary also gives the memory each full build needed at its peak
+(`full_peak_mb`: the lowest `MemAvailable` during the build against the value
+before it): the onboard computer has 8 GB, and several compilers at -O3 run
+at the same time.
 
 ## In a container (GitHub Actions or locally)
 
